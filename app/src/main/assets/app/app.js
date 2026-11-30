@@ -1,12 +1,12 @@
 'use strict';
-/* かんたんスタッツ — コーチ向け簡易スタッツ記録
+/* かんたん動画コーチ — 動画に指導コメントを入れて、選手と意思疎通するアプリ
    データは localStorage（キー basketball-stats）に保存する。
    試合データの書き出しファイルには動画URL・コメントも含まれ、
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '2.0';
-const APP_VERSION_CODE = 2;
+const APP_VERSION = '3.0';
+const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -547,17 +547,17 @@ function shareOrSaveFile(name, json, share) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function gameFileName(g) {
-  const base = 'stats_' + (g.date || '') + '_' + (g.opponent || 'game');
+  const base = 'coach_' + (g.date || '') + '_' + (g.opponent || 'game');
   return base.replace(/[\\/:*?"<>|\s]+/g, '_') + '.json';
 }
 function exportGame(g, share) {
-  const payload = { kind: 'kantan-stats-game', ver: 1, exportedAt: new Date().toISOString(), game: g };
+  const payload = { kind: 'kantan-douga-coach-game', ver: 1, exportedAt: new Date().toISOString(), game: g };
   shareOrSaveFile(gameFileName(g), JSON.stringify(payload), share);
 }
 function importData(text) {
   let obj;
   try { obj = JSON.parse(text); } catch (e) { toast('ファイルを読み取れませんでした'); return; }
-  if (obj && obj.kind === 'kantan-stats-game' && obj.game) {
+  if (obj && (obj.kind === 'kantan-douga-coach-game' || obj.kind === 'kantan-stats-game') && obj.game) {
     const inc = obj.game;
     const ex = DB.games.find(g => g.id === inc.id);
     if (ex) {
@@ -578,7 +578,7 @@ function importData(text) {
     if (curGameId) { renderGameHead(); switchTab(curTab); } else renderHome();
     return;
   }
-  if (obj && obj.kind === 'kantan-stats-backup' && obj.db && obj.db.games) {
+  if (obj && (obj.kind === 'kantan-douga-coach-backup' || obj.kind === 'kantan-stats-backup') && obj.db && obj.db.games) {
     if (!confirm('全データをバックアップの内容で置き換えます。よろしいですか？')) return;
     DB = obj.db; saveDB(); curGameId = null; showView('view-home'); renderHome();
     toast('バックアップを復元しました');
@@ -644,7 +644,7 @@ function init() {
     DB.settings.author = document.getElementById('authorName').value.trim(); saveDB(); toast('表示名を保存しました');
   });
   document.getElementById('btnBackupExport').addEventListener('click', () => {
-    shareOrSaveFile('kantan-stats-backup.json', JSON.stringify({ kind: 'kantan-stats-backup', ver: 1, exportedAt: new Date().toISOString(), db: DB }), false);
+    shareOrSaveFile('douga-coach-backup.json', JSON.stringify({ kind: 'kantan-douga-coach-backup', ver: 1, exportedAt: new Date().toISOString(), db: DB }), false);
   });
   document.getElementById('btnBackupImport').addEventListener('click', pickImportFile);
   document.getElementById('filePicker').addEventListener('change', (ev) => {
