@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>かんたんスタッツ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== ホーム（試合一覧） ===== -->
+<section id="view-home" class="view">
+  <header class="appbar">
+    <div class="ttl">かんたんスタッツ</div>
+    <div class="sub">コーチのための かんたん記録と動画の振り返り</div>
+  </header>
+  <div class="home-actions">
+    <button id="btnNewGame" class="btn-main">＋ 新しい試合</button>
+    <button id="btnSample" class="btn-sub">サンプル試合を作る</button>
+  </div>
+  <div id="gameList" class="game-list"></div>
+  <div class="home-foot">
+    <div class="foot-row">
+      <label>コメントの表示名</label>
+      <input id="authorName" type="text" placeholder="例：河野コーチ">
+      <button id="btnAuthorSave" class="btn-mini">保存</button>
+    </div>
+    <div class="foot-row">
+      <button id="btnBackupExport" class="btn-sub flex1">全データを書き出す</button>
+      <button id="btnBackupImport" class="btn-sub flex1">バックアップを取り込む</button>
+    </div>
+    <p class="note">データはこの端末の中に保存されます。大事な試合は書き出して共有・保管してください。</p>
+  </div>
+</section>
+
+<!-- ===== 試合画面 ===== -->
+<section id="view-game" class="view hidden">
+  <header class="appbar row">
+    <button id="btnBackHome" class="btn-back">‹ 一覧</button>
+    <div class="grow">
+      <div class="ttl" id="gameTitle">試合</div>
+      <div class="sub" id="gameSub"></div>
+    </div>
+  </header>
+  <nav class="tabs" id="gameTabs">
+    <button data-tab="record" class="on">記録</button>
+    <button data-tab="stats">スタッツ</button>
+    <button data-tab="video">動画</button>
+    <button data-tab="config">設定・共有</button>
+  </nav>
+
+  <!-- 記録 -->
+  <div id="tab-record" class="tabpanel">
+    <div class="scoreboard">
+      <div class="sb-team"><div class="sb-name" id="sbOwnName">自チーム</div><div class="sb-pts" id="sbOwnPts">0</div></div>
+      <div class="sb-mid">
+        <div class="sb-q" id="sbQ">Q1</div>
+        <div class="sb-clock" id="sbClock">6:00</div>
+        <div class="sb-clock-btns">
+          <button id="clkMinus">−10秒</button>
+          <button id="clkToggle">▶</button>
+          <button id="clkPlus">＋10秒</button>
+        </div>
+      </div>
+      <div class="sb-team"><div class="sb-name" id="sbOppName">相手</div><div class="sb-pts" id="sbOppPts">0</div></div>
+    </div>
+    <div class="videobar">
+      <span class="rec" id="vtDot"></span>
+      <span>動画タイマー <b id="vtTime">0:00</b></span>
+      <button id="vtToggle" class="btn-mini">▶ スタート</button>
+      <button id="vtReset" class="btn-mini ghost">リセット</button>
+      <span class="vt-hint">撮影と同時にスタート</span>
+    </div>
+
+    <div class="panel">
+      <h3>選手を選んで、プレーをタップ</h3>
+      <div id="playerChips" class="players"></div>
+      <div class="actions">
+        <button class="a s2" data-act="shot2:1">2点 成功</button>
+        <button class="a s2x" data-act="shot2:0">2点 失敗</button>
+        <button class="a s3" data-act="shot3:1">3点 成功</button>
+        <button class="a s3x" data-act="shot3:0">3点 失敗</button>
+        <button class="a ft" data-act="ft:1">FT 成功</button>
+        <button class="a ftx" data-act="ft:0">FT 失敗</button>
+      </div>
+      <div class="actions2">
+        <button data-act="reb">リバウンド</button>
+        <button data-act="ast">アシスト</button>
+        <button data-act="stl">スティール</button>
+        <button data-act="blk">ブロック</button>
+        <button data-act="to">ターンオーバー</button>
+        <button data-act="pf">ファウル</button>
+      </div>
+      <div class="actions2">
+        <button data-act="sub:in">交代・入る</button>
+        <button data-act="sub:out">交代・出る</button>
+        <button id="btnUndo" class="warn">1つ戻す</button>
+      </div>
+    </div>
+
+    <div class="panel opp">
+      <h3>相手チーム（得点だけ）</h3>
+      <div class="actions2">
+        <button data-opp="shot2">2点</button>
+        <button data-opp="shot3">3点</button>
+        <button data-opp="ft">FT</button>
+        <button data-opp="pf">ファウル</button>
+      </div>
+      <div class="opp-meta">相手ファウル：<b id="oppFouls">0</b>（このクォーター）</div>
+    </div>
+
+    <div class="panel">
+      <h3>直近のプレー</h3>
+      <div id="recentList"></div>
+      <div class="row-btns">
+        <button id="btnNextQ" class="btn-sub flex1">次のクォーターへ</button>
+        <button id="btnFinish" class="btn-sub flex1">試合終了にする</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- スタッツ -->
+  <div id="tab-stats" class="tabpanel hidden">
+    <div id="teamTotals" class="team-totals"></div>
+    <div id="playerStats"></div>
+    <p class="note">選手をタップすると、その選手の通算記録（選手ページ）が開きます。</p>
+  </div>
+
+  <!-- 動画 -->
+  <div id="tab-video" class="tabpanel hidden">
+    <div class="panel">
+      <h3>YouTube動画</h3>
+      <input id="videoUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
+      <div class="row-btns">
+        <button id="btnVideoSave" class="btn-sub flex1">URLを保存</button>
+        <button id="btnVideoOpen" class="btn-sub flex1">動画を開く</button>
+      </div>
+      <p class="note">動画は「限定公開」がおすすめです（非公開だと他の人は見られません）。</p>
+      <div class="offset-row">
+        <span>場面ジャンプのズレ調整</span>
+        <button id="offMinus" class="btn-mini">−5秒</button>
+        <b id="offVal">0秒</b>
+        <button id="offPlus" class="btn-mini">＋5秒</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>場面リスト</h3>
+      <div id="momentList"></div>
+      <div class="row-btns">
+        <button id="btnChapters" class="btn-sub flex1">チャプターを共有（YouTube概要欄用）</button>
+      </div>
+      <div class="row-btns">
+        <input id="sceneTime" type="text" placeholder="場面の時刻（例 12:34）" class="flex1">
+        <button id="btnSceneComment" class="btn-sub">その場面にコメント</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>試合全体へのコメント</h3>
+      <div id="gameCommentCount" class="note"></div>
+      <button id="btnGameThread" class="btn-sub">スレッドを開く</button>
+    </div>
+  </div>
+
+  <!-- 設定・共有 -->
+  <div id="tab-config" class="tabpanel hidden">
+    <div class="panel">
+      <h3>試合情報</h3>
+      <label class="fld">日付<input id="cfgDate" type="date"></label>
+      <label class="fld">大会名・試合名<input id="cfgTitle" type="text" placeholder="例：第○回大会 準決勝／練習試合"></label>
+      <label class="fld">自チーム<input id="cfgOwn" type="text"></label>
+      <label class="fld">相手チーム<input id="cfgOpp" type="text"></label>
+      <label class="fld">会場<input id="cfgVenue" type="text"></label>
+      <label class="fld">1クォーターの長さ
+        <select id="cfgQLen"><option value="5">5分</option><option value="6">6分</option><option value="8">8分</option><option value="10">10分</option></select>
+      </label>
+      <button id="btnCfgSave" class="btn-main">保存する</button>
+    </div>
+    <div class="panel">
+      <h3>名簿（自チーム）</h3>
+      <div id="rosterEdit"></div>
+      <div class="row-btns">
+        <button id="btnRosterAdd" class="btn-sub flex1">＋ 選手を追加</button>
+        <button id="btnRosterLibLoad" class="btn-sub flex1">保存した名簿を読む</button>
+        <button id="btnRosterLibSave" class="btn-sub flex1">この名簿を保存</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>共有</h3>
+      <p class="note">この試合のデータ（スタッツ・コメント・動画URL）を1つのファイルにして渡せます。受け取った人は「取り込む」だけで、そのまま見てコメントできます。</p>
+      <div class="row-btns">
+        <button id="btnGameShare" class="btn-main flex1">この試合を共有する</button>
+        <button id="btnGameSave" class="btn-sub flex1">ファイルに保存</button>
+      </div>
+      <div class="row-btns">
+        <button id="btnGameImport" class="btn-sub flex1">試合データを取り込む</button>
+      </div>
+    </div>
+    <div class="panel danger">
+      <button id="btnGameDelete" class="btn-danger">この試合を削除する</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 選手ページ ===== -->
+<section id="view-player" class="view hidden">
+  <header class="appbar row">
+    <button id="btnBackGame" class="btn-back">‹ 戻る</button>
+    <div class="grow"><div class="ttl" id="playerTitle">選手ページ</div><div class="sub" id="playerSub"></div></div>
+  </header>
+  <div id="playerBody"></div>
+</section>
+
+<!-- ===== スレッド ===== -->
+<section id="view-thread" class="view hidden">
+  <header class="appbar row">
+    <button id="btnBackFromThread" class="btn-back">‹ 戻る</button>
+    <div class="grow"><div class="ttl">コメント</div><div class="sub" id="threadSub"></div></div>
+  </header>
+  <div class="thread-head" id="threadHead"></div>
+  <div id="threadList" class="thread-list"></div>
+  <div class="thread-input">
+    <div class="stamps">
+      <button class="stamp nice" data-stamp="nice">ナイスプレー！</button>
+      <button class="stamp imp" data-stamp="important">ここ大事</button>
+      <button class="stamp fix" data-stamp="fix">次はここを直そう</button>
+    </div>
+    <div class="inrow">
+      <input id="threadText" type="text" placeholder="コメントを書く…">
+      <button id="btnThreadSend" class="btn-send">投稿</button>
+    </div>
+    <div class="reply-note" id="replyNote"></div>
+  </div>
+</section>
+
+<input type="file" id="filePicker" accept=".json,application/json,*/*" class="hidden">
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
