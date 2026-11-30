@@ -5,15 +5,16 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '8.0';
+const APP_VERSION = '9.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
 let curTab = 'record';
 let selPlayer = null;      // 記録画面で選択中の選手（背番号）
-let inlinePanel = null;    // コメントをその場で開くパネル（画面遷移はしない）
+let inlinePanel = null;    // コメントをその場で開くパネル（タップした行の直後に差し込む）
 let inlineCtx = null;      // {kind, gameId, eventId?, no?, vsec?}
+let inlineAnchorKey = null; // パネルを開いた行の目印（再描画後に同じ場所へ戻すため）
 let inlStamp = null;
 let inlReplyTo = null;
 let playerCtx = null;      // {no, name, fromGameId}
@@ -129,6 +130,7 @@ setInterval(() => {
 
 /* ---------- 画面遷移 ---------- */
 function showView(id) {
+  closeInlineThread();
   for (const v of ['view-home', 'view-game', 'view-player']) {
     document.getElementById(v).classList.toggle('hidden', v !== id);
   }
@@ -205,6 +207,7 @@ function renderGameHead() {
 /* ---------- 記録画面 ---------- */
 function renderRecord() {
   const g = game(); if (!g) return;
+  closeThreadIfInside(document.getElementById('tab-record'));
   document.getElementById('sbOwnName').textContent = g.ownTeam || '自チーム';
   document.getElementById('sbOppName').textContent = g.opponent || '相手';
   document.getElementById('sbOwnPts').textContent = teamScore(g, 'own');
@@ -241,7 +244,7 @@ function evRowHtml(g, e, withDel) {
     '</div>';
 }
 function bindEvRows(root, g) {
-  for (const b of root.querySelectorAll('[data-thread]')) b.addEventListener('click', () => toggleInlineThread(document.getElementById('inlineThreadPanelRec'), { kind: 'event', gameId: g.id, eventId: b.dataset.thread }));
+  for (const b of root.querySelectorAll('[data-thread]')) b.addEventListener('click', () => toggleInlineThread(b.closest('.evrow'), 'r:' + b.dataset.thread, { kind: 'event', gameId: g.id, eventId: b.dataset.thread }));
   for (const b of root.querySelectorAll('[data-del]')) b.addEventListener('click', () => {
     if (!confirm('この記録を削除しますか？')) return;
     g.events = g.events.filter(e => e.id !== b.dataset.del);
@@ -303,6 +306,7 @@ function openPlayer(no, name, fromGameId) {
 }
 function renderPlayer() {
   const { no, name } = playerCtx;
+  closeThreadIfInside(document.getElementById('view-player'));
   document.getElementById('playerTitle').textContent = no + '番' + (name ? ' ' + name : '');
   const logs = [];
   let tot = { pts: 0, reb: 0, ast: 0, m3: 0 }, gamesPlayed = 0;
@@ -335,8 +339,9 @@ function renderPlayer() {
     [...logs].reverse().map(l => '<div class="gi"><span class="dt">' + fmtDate(l.g.date) + '</span><span>vs ' + esc(l.g.opponent || '相手') + '</span>' +
       (l.cc ? '<span class="cc">コメント' + l.cc + '件</span>' : '') + '<span class="rs">' + l.st.pts + '点</span></div>').join('') +
     '<button id="btnPlayerThread" class="btn-sub" style="width:100%;margin-top:4px">この選手へのコメント（スレッド）</button></div>';
-  document.getElementById('btnPlayerThread').addEventListener('click', () => {
-    toggleInlineThread(document.getElementById('inlineThreadPanelPlayer'), { kind: 'player', gameId: playerCtx.fromGameId, no });
+  const btnThread = document.getElementById('btnPlayerThread');
+  btnThread.addEventListener('click', () => {
+    toggleInlineThread(btnThread, 'p:btn', { kind: 'player', gameId: playerCtx.fromGameId, no });
   });
 }
 
@@ -403,6 +408,11 @@ function commentCtx(g, c) {
   if (c.target === 'player') return { kind: 'player', gameId: g.id, no: c.no };
   return { kind: 'game', gameId: g.id };
 }
+function feedMetaText(g, c) {
+  const rc = g.comments.filter(x => x.parentId === c.id).length;
+  const when = new Date(c.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (c.author || 'コーチ') + ' ・ ' + commentTargetLabel(g, c) + (rc ? ' ・ 返信' + rc + '件' : '') + ' ・ ' + when;
+}
 function renderCommentFeed(g) {
   const wrap = document.getElementById('commentFeed');
   const tops = g.comments.filter(c => !c.parentId).sort((a, b) => b.ts - a.ts).slice(0, 30);
@@ -410,45 +420,76 @@ function renderCommentFeed(g) {
     wrap.innerHTML = '<div class="note">まだコメントがありません。場面や試合全体に、最初のひとことをどうぞ。</div>';
     return;
   }
-  wrap.innerHTML = tops.map((c, i) => {
-    const rc = g.comments.filter(x => x.parentId === c.id).length;
-    const when = new Date(c.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    return '<button class="feed-row" data-fi="' + i + '">' +
+  wrap.innerHTML = tops.map(c => {
+    return '<button class="feed-row" data-cid="' + c.id + '">' +
       (c.stamp ? '<span class="stampchip ' + c.stamp + '">' + stampLabel(c.stamp) + '</span>' : '') +
       '<span class="ft">' + esc(c.text || '') + '</span>' +
-      '<span class="fm">' + esc(c.author || 'コーチ') + ' ・ ' + esc(commentTargetLabel(g, c)) + (rc ? ' ・ 返信' + rc + '件' : '') + ' ・ ' + when + '</span>' +
+      '<span class="fm">' + esc(feedMetaText(g, c)) + '</span>' +
       '</button>';
   }).join('');
-  for (const b of wrap.querySelectorAll('[data-fi]')) b.addEventListener('click', () => {
-    toggleInlineThread(document.getElementById('inlineThreadPanel'), commentCtx(g, tops[+b.dataset.fi]));
+  for (const b of wrap.querySelectorAll('[data-cid]')) b.addEventListener('click', () => {
+    const c = tops.find(x => x.id === b.dataset.cid);
+    if (c) toggleInlineThread(b, 'f:' + c.id, commentCtx(g, c));
   });
 }
-function renderVideo() {
-  const g = game(); if (!g) return;
-  document.getElementById('videoUrl').value = g.video.url || '';
-  setupPlayer(g);
-  renderCommentFeed(g);
+function refreshFeedMeta(g, commentId) {
+  const row = document.querySelector('[data-cid="' + commentId + '"]');
+  const c = g.comments.find(x => x.id === commentId);
+  if (row && c) row.querySelector('.fm').textContent = feedMetaText(g, c);
+}
+function momentKey(m) { return m.eventId ? 'e' + m.eventId : 's' + m.sceneVsec; }
+function buildMoments(g) {
   const moments = [];
   for (const e of g.events) if (e.vsec != null) moments.push({ vsec: e.vsec, label: qLabel(e.q) + ' ' + evLabel(e, g), eventId: e.id, cc: evCommentCount(g, e.id) });
   for (const c of g.comments) if (c.target === 'scene' && !c.parentId) {
     if (!moments.some(m => m.sceneVsec === c.vsec)) moments.push({ vsec: c.vsec, label: '場面コメント', sceneVsec: c.vsec, cc: commentsFor(g, x => x.target === 'scene' && x.vsec === c.vsec).length });
   }
   moments.sort((a, b) => a.vsec - b.vsec);
-  document.getElementById('momentList').innerHTML = moments.length ? moments.map((m, i) =>
-    '<div class="moment-row"><span class="tm">' + fmtVideo(m.vsec) + '</span>' +
-    '<span class="lb">' + esc(m.label) + '</span>' +
-    '<button class="cbtn jump-c" data-mi="' + i + '">コメント' + (m.cc ? ' ' + m.cc : '') + '</button>' +
-    '<button class="jump" data-mj="' + i + '">▶</button></div>'
-  ).join('') : '<div class="note">まだ場面がありません。動画を見ながら、下の「その場面にコメント」で時刻を入れると、ここへ並びます。</div>';
+  return moments;
+}
+function renderMoments(g) {
+  const moments = buildMoments(g);
   const ml = document.getElementById('momentList');
-  for (const b of ml.querySelectorAll('[data-mj]')) b.addEventListener('click', () => jumpToVideo(g, moments[+b.dataset.mj].vsec));
-  for (const b of ml.querySelectorAll('[data-mi]')) b.addEventListener('click', () => {
-    const m = moments[+b.dataset.mi];
-    if (m.eventId) toggleInlineThread(document.getElementById('inlineThreadPanel'), { kind: 'event', gameId: g.id, eventId: m.eventId });
-    else toggleInlineThread(document.getElementById('inlineThreadPanel'), { kind: 'scene', gameId: g.id, vsec: m.sceneVsec });
-  });
+  ml.innerHTML = moments.length ? moments.map(m =>
+    '<div class="moment-row" data-mkey="' + momentKey(m) + '"><span class="tm">' + fmtVideo(m.vsec) + '</span>' +
+    '<span class="lb">' + esc(m.label) + '</span>' +
+    '<button class="cbtn jump-c">コメント' + (m.cc ? ' ' + m.cc : '') + '</button>' +
+    '<button class="jump">▶</button></div>'
+  ).join('') : '<div class="note">まだ場面がありません。動画を見ながら、下の「その場面にコメント」で時刻を入れると、ここへ並びます。</div>';
+  for (const row of ml.querySelectorAll('[data-mkey]')) {
+    const m = moments.find(x => momentKey(x) === row.dataset.mkey);
+    if (!m) continue;
+    row.querySelector('.jump').addEventListener('click', () => jumpToVideo(g, m.vsec));
+    row.querySelector('.jump-c').addEventListener('click', () => {
+      if (m.eventId) toggleInlineThread(row, 'm:' + momentKey(m), { kind: 'event', gameId: g.id, eventId: m.eventId });
+      else toggleInlineThread(row, 'm:' + momentKey(m), { kind: 'scene', gameId: g.id, vsec: m.sceneVsec });
+    });
+  }
+}
+function refreshMomentButton(g, mkey) {
+  const row = document.querySelector('[data-mkey="' + mkey + '"]');
+  if (!row) return;
+  const m = buildMoments(g).find(x => momentKey(x) === mkey);
+  if (m) row.querySelector('.jump-c').textContent = 'コメント' + (m.cc ? ' ' + m.cc : '');
+}
+function refreshEvButtons(g, eventId) {
+  const cnt = evCommentCount(g, eventId);
+  for (const b of document.querySelectorAll('#recentList [data-thread="' + eventId + '"]')) {
+    b.textContent = 'コメント' + (cnt ? ' ' + cnt : '');
+  }
+}
+function updateGameCommentCount(g) {
   const gc = commentsFor(g, c => c.target === 'game').length;
   document.getElementById('gameCommentCount').textContent = gc ? 'コメント ' + gc + ' 件あります' : 'まだコメントはありません';
+}
+function renderVideo() {
+  const g = game(); if (!g) return;
+  closeThreadIfInside(document.getElementById('tab-video'));
+  document.getElementById('videoUrl').value = g.video.url || '';
+  setupPlayer(g);
+  renderCommentFeed(g);
+  renderMoments(g);
+  updateGameCommentCount(g);
 }
 function chaptersText(g) {
   const lines = [];
@@ -457,7 +498,7 @@ function chaptersText(g) {
   return lines.join('\n');
 }
 
-/* ---------- スレッド ---------- */
+/* ---------- スレッド（その場で開く） ---------- */
 function threadTargetComments(g, ctx) {
   if (ctx.kind === 'event') return commentsFor(g, c => c.target === 'event' && c.eventId === ctx.eventId);
   if (ctx.kind === 'scene') return commentsFor(g, c => c.target === 'scene' && c.vsec === ctx.vsec);
@@ -466,20 +507,57 @@ function threadTargetComments(g, ctx) {
 }
 function stampLabel(s) { return s === 'nice' ? 'ナイスプレー！' : s === 'important' ? 'ここ大事' : s === 'fix' ? '次はここを直そう' : ''; }
 function ctxKey(ctx) { return [ctx.kind, ctx.gameId, ctx.eventId || '', ctx.vsec != null ? ctx.vsec : '', ctx.no || ''].join(':'); }
+function threadPanelEl() {
+  if (!inlinePanel) {
+    inlinePanel = document.createElement('div');
+    inlinePanel.id = 'inlineThread';
+    inlinePanel.className = 'ithread-panel';
+  }
+  return inlinePanel;
+}
+function anchorByKey(key) {
+  if (!key) return null;
+  const [tag, rest] = [key.slice(0, 2), key.slice(2)];
+  if (tag === 'f:') return document.querySelector('[data-cid="' + rest + '"]');
+  if (tag === 'm:') return document.querySelector('[data-mkey="' + rest + '"]');
+  if (tag === 'r:') { const b = document.querySelector('#recentList [data-thread="' + rest + '"]'); return b ? b.closest('.evrow') : null; }
+  if (tag === 'p:') return document.getElementById('btnPlayerThread');
+  if (tag === 'v:') {
+    if (rest === 'vplayer') return document.querySelector('#tab-video .vplayer');
+    return document.getElementById(rest);
+  }
+  return null;
+}
 function closeInlineThread() {
-  if (inlinePanel) { inlinePanel.innerHTML = ''; inlinePanel.classList.add('hidden'); }
-  inlinePanel = null; inlineCtx = null; inlStamp = null; inlReplyTo = null;
+  if (inlinePanel) inlinePanel.remove();
+  inlinePanel = null; inlineCtx = null; inlineAnchorKey = null; inlStamp = null; inlReplyTo = null;
 }
-function toggleInlineThread(panel, ctx) {
-  if (inlinePanel === panel && inlineCtx && ctxKey(inlineCtx) === ctxKey(ctx)) { closeInlineThread(); return; }
-  openInlineThread(panel, ctx);
+function closeThreadIfInside(el) {
+  if (inlinePanel && el && el.contains(inlinePanel)) closeInlineThread();
+  else if (inlinePanel && !inlinePanel.isConnected) { inlinePanel = null; inlineCtx = null; inlineAnchorKey = null; inlStamp = null; inlReplyTo = null; }
 }
-function openInlineThread(panel, ctx) {
-  closeInlineThread();
-  inlinePanel = panel; inlineCtx = ctx; inlStamp = null; inlReplyTo = null;
-  panel.classList.remove('hidden');
+function toggleInlineThread(anchor, anchorKey, ctx) {
+  if (inlinePanel && inlinePanel.isConnected && inlineCtx && ctxKey(inlineCtx) === ctxKey(ctx)) { closeInlineThread(); return; }
+  openInlineThread(anchor, anchorKey, ctx);
+}
+function openInlineThread(anchor, anchorKey, ctx) {
+  if (!anchor) return;
+  const panel = threadPanelEl();
+  inlineCtx = ctx; inlineAnchorKey = anchorKey; inlStamp = null; inlReplyTo = null;
+  anchor.after(panel);
   renderInlineThread();
-  panel.scrollIntoView({ block: 'nearest' });
+}
+/* 一覧だけを描き直すとき、開いているパネルは外して同じ行の下へ戻す（画面がガタつかないように） */
+function rerenderListPreservingPanel(listEl, renderFn) {
+  if (inlinePanel && listEl && listEl.contains(inlinePanel)) {
+    const key = inlineAnchorKey;
+    inlinePanel.remove();
+    renderFn();
+    const a = anchorByKey(key);
+    if (a) a.after(inlinePanel); else closeInlineThread();
+  } else {
+    renderFn();
+  }
 }
 function threadTitle(g, ctx) {
   let title = '', vsec = null;
@@ -530,12 +608,13 @@ function renderInlineThread() {
   if (jb) jb.addEventListener('click', () => jumpToVideo(g, t.vsec));
   panel.querySelector('.iclose').addEventListener('click', closeInlineThread);
   for (const b of panel.querySelectorAll('[data-reply]')) b.addEventListener('click', () => {
-    inlReplyTo = b.dataset.reply;
-    const target = all.find(c => c.id === inlReplyTo);
+    const target = all.find(c => c.id === b.dataset.reply);
+    if (!target) return;
+    inlReplyTo = target.parentId || target.id; // 返信への返信も、いちばん上のコメントへの返信として付ける
     const note = panel.querySelector('.inote');
-    note.innerHTML = '「' + esc(target ? target.author : '') + '」さんへの返信中 <button class="icancel">やめる</button>';
+    note.innerHTML = '「' + esc(target.author || '') + '」さんへの返信中 <button class="icancel">やめる</button>';
     note.querySelector('.icancel').addEventListener('click', () => { inlReplyTo = null; note.innerHTML = ''; });
-    panel.querySelector('.itext').focus();
+    panel.querySelector('.itext').focus({ preventScroll: true });
   });
   for (const b of panel.querySelectorAll('.stamp')) b.addEventListener('click', () => {
     inlStamp = inlStamp === b.dataset.stamp ? null : b.dataset.stamp;
@@ -549,17 +628,29 @@ function postInlineComment() {
   const text = panel.querySelector('.itext').value.trim();
   if (!text && !inlStamp) { toast('コメントを入力してください'); return; }
   const author = DB.settings.author || 'コーチ';
-  g.comments.push({
+  const posted = {
     id: uid(), parentId: inlReplyTo, author, text, stamp: inlStamp, ts: Date.now(),
     target: inlineCtx.kind === 'event' ? 'event' : inlineCtx.kind,
     eventId: inlineCtx.eventId || null, no: inlineCtx.no || null, vsec: inlineCtx.vsec != null ? inlineCtx.vsec : null
-  });
+  };
+  g.comments.push(posted);
   g.updatedAt = new Date().toISOString(); saveDB();
   inlStamp = null; inlReplyTo = null;
   renderInlineThread();
-  if (panel.id === 'inlineThreadPanel') renderVideo();
-  else if (panel.id === 'inlineThreadPanelRec') renderRecord();
-  else if (panel.id === 'inlineThreadPanelPlayer') renderPlayer();
+  /* 画面全体は描き直さず、変わった件数の表示だけをその場で直す */
+  if (posted.parentId) {
+    refreshFeedMeta(g, posted.parentId);
+  } else {
+    rerenderListPreservingPanel(document.getElementById('commentFeed'), () => renderCommentFeed(g));
+  }
+  if (inlineCtx.kind === 'scene') {
+    rerenderListPreservingPanel(document.getElementById('momentList'), () => renderMoments(g));
+  }
+  if (inlineCtx.kind === 'event') {
+    refreshEvButtons(g, inlineCtx.eventId);
+    refreshMomentButton(g, 'e' + inlineCtx.eventId);
+  }
+  if (inlineCtx.kind === 'game') updateGameCommentCount(g);
   toast('投稿しました');
 }
 
@@ -763,9 +854,8 @@ function init() {
     if (!ytId(g.video.url)) { toast('先に動画のURLを保存してください'); return; }
     ytCommand('pauseVideo');
     if (ytTime == null) { toast('止めた位置が取れませんでした。下の欄に時刻を入れてください'); return; }
-    const panel = document.getElementById('inlineThreadPanel');
-    openInlineThread(panel, { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) });
-    panel.querySelector('.itext').focus();
+    openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) });
+    inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
   document.getElementById('btnChapters').addEventListener('click', () => {
     const g = game(); const txt = chaptersText(g);
@@ -776,12 +866,11 @@ function init() {
   document.getElementById('btnSceneComment').addEventListener('click', () => {
     const g = game(); const sec = parseTimeStr(document.getElementById('sceneTime').value);
     if (sec == null) { toast('時刻を「12:34」の形で入れてください'); return; }
-    const panel = document.getElementById('inlineThreadPanel');
-    openInlineThread(panel, { kind: 'scene', gameId: g.id, vsec: sec });
-    panel.querySelector('.itext').focus();
+    openInlineThread(document.getElementById('scenePanel'), 'v:scenePanel', { kind: 'scene', gameId: g.id, vsec: sec });
+    inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
   document.getElementById('btnGameThread').addEventListener('click', () => {
-    const g = game(); toggleInlineThread(document.getElementById('inlineThreadPanel'), { kind: 'game', gameId: g.id });
+    const g = game(); toggleInlineThread(document.getElementById('gameCommentPanel'), 'v:gameCommentPanel', { kind: 'game', gameId: g.id });
   });
 
   /* 選手ページ */

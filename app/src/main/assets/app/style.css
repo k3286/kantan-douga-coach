@@ -171,12 +171,12 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .msg .stampchip.fix { background:#e8f4ec; color:#2e7d4f; }
 .msg .rpl { background:none; border:none; color:#1f5fa8; font-size:12px; font-weight:800; margin-top:5px; padding:0; }
 .thread-input { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1.5px solid #ddd9cf; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); z-index:10; }
-/* コメントは画面遷移せず、その場のパネルで開く */
+/* コメントは画面遷移せず、タップした行のすぐ下で開く */
+.ithread-panel { background:#fff; border:1.5px solid #e7e2d6; border-radius:12px; padding:10px 12px; margin:10px 0; }
 .ithread-panel .thread-head { margin:0 0 4px; }
 .ithread-panel .thread-list { padding:8px 2px 2px; }
 .ithread-panel .thread-input { position:static; border-top:none; background:transparent; padding:8px 0 2px; }
 .ithread-panel .iclose { background:none; border:none; font-size:19px; line-height:1; color:#8a877e; padding:2px 6px; flex:none; }
-#inlineThreadPanelPlayer { margin:12px 10px 0; background:#fff; border-radius:14px; padding:12px; }
 .stamps { display:flex; gap:7px; margin-bottom:9px; }
 .stamp { font-size:12px; font-weight:800; border-radius:999px; padding:5px 11px; border:1.5px solid #f0d9b5; background:#fdf1e3; color:#b05e00; }
 .stamp.imp { background:#e7f0fa; color:#1f5fa8; border-color:#c3d9f2; }

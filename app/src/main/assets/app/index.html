@@ -51,7 +51,6 @@
 
   <!-- 記録 -->
   <div id="tab-record" class="tabpanel">
-    <div class="panel ithread-panel hidden" id="inlineThreadPanelRec"></div>
     <div class="scoreboard">
       <div class="sb-team"><div class="sb-name" id="sbOwnName">自チーム</div><div class="sb-pts" id="sbOwnPts">0</div></div>
       <div class="sb-mid">
@@ -143,12 +142,11 @@
     </div>
     </div>
     <div class="vside">
-    <div class="panel ithread-panel hidden" id="inlineThreadPanel"></div>
     <div class="panel">
       <h3>コメントの流れ</h3>
       <div id="commentFeed"></div>
     </div>
-    <div class="panel">
+    <div class="panel" id="scenePanel">
       <h3>場面とコメント</h3>
       <p class="note">動画を止めた位置にコメントを付けるほか、時刻を手で入れて付けることもできます。</p>
       <div id="momentList"></div>
@@ -160,7 +158,7 @@
         <button id="btnSceneComment" class="btn-sub">その場面にコメント</button>
       </div>
     </div>
-    <div class="panel">
+    <div class="panel" id="gameCommentPanel">
       <h3>試合全体へのコメント</h3>
       <div id="gameCommentCount" class="note"></div>
       <button id="btnGameThread" class="btn-sub">スレッドを開く</button>
@@ -216,7 +214,6 @@
     <div class="grow"><div class="ttl" id="playerTitle">選手ページ</div><div class="sub" id="playerSub"></div></div>
   </header>
   <div id="playerBody"></div>
-  <div class="panel ithread-panel hidden" id="inlineThreadPanelPlayer"></div>
 </section>
 
 <input type="file" id="filePicker" accept=".json,application/json,*/*" class="hidden">
