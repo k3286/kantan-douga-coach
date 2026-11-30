@@ -51,6 +51,7 @@
 
   <!-- 記録 -->
   <div id="tab-record" class="tabpanel">
+    <div class="panel ithread-panel hidden" id="inlineThreadPanelRec"></div>
     <div class="scoreboard">
       <div class="sb-team"><div class="sb-name" id="sbOwnName">自チーム</div><div class="sb-pts" id="sbOwnPts">0</div></div>
       <div class="sb-mid">
@@ -142,6 +143,7 @@
     </div>
     </div>
     <div class="vside">
+    <div class="panel ithread-panel hidden" id="inlineThreadPanel"></div>
     <div class="panel">
       <h3>コメントの流れ</h3>
       <div id="commentFeed"></div>
@@ -214,28 +216,7 @@
     <div class="grow"><div class="ttl" id="playerTitle">選手ページ</div><div class="sub" id="playerSub"></div></div>
   </header>
   <div id="playerBody"></div>
-</section>
-
-<!-- ===== スレッド ===== -->
-<section id="view-thread" class="view hidden">
-  <header class="appbar row">
-    <button id="btnBackFromThread" class="btn-back">‹ 戻る</button>
-    <div class="grow"><div class="ttl">コメント</div><div class="sub" id="threadSub"></div></div>
-  </header>
-  <div class="thread-head" id="threadHead"></div>
-  <div id="threadList" class="thread-list"></div>
-  <div class="thread-input">
-    <div class="stamps">
-      <button class="stamp nice" data-stamp="nice">ナイスプレー！</button>
-      <button class="stamp imp" data-stamp="important">ここ大事</button>
-      <button class="stamp fix" data-stamp="fix">次はここを直そう</button>
-    </div>
-    <div class="inrow">
-      <input id="threadText" type="text" placeholder="コメントを書く…">
-      <button id="btnThreadSend" class="btn-send">投稿</button>
-    </div>
-    <div class="reply-note" id="replyNote"></div>
-  </div>
+  <div class="panel ithread-panel hidden" id="inlineThreadPanelPlayer"></div>
 </section>
 
 <input type="file" id="filePicker" accept=".json,application/json,*/*" class="hidden">
