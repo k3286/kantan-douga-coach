@@ -19,7 +19,17 @@
 // 親からの操作（止める・移動・再生）は YouTube へ渡す。
 var vid = new URLSearchParams(location.search).get('v') || '';
 var box = document.getElementById('box');
-var yt = null, lastSent = -1;
+var yt = null, lastSent = -1, ytReady = false, sentCmds = [];
+function sendToYt(func, args) {
+  if (yt && yt.contentWindow) { try { yt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: args || [] }), '*'); } catch (e) { /* noop */ } }
+}
+function flushCmds() {
+  // プレーヤーの準備ができる前に送った操作は届かないことがあるため、準備完了時に送り直す
+  if (ytReady) return;
+  ytReady = true;
+  var cmds = sentCmds; sentCmds = [];
+  for (var i = 0; i < cmds.length; i++) sendToYt(cmds[i].func, cmds[i].args);
+}
 if (/^[\w-]{6,}$/.test(vid)) {
   box.innerHTML = '<iframe id="yt" title="試合動画" src="https://www.youtube.com/embed/' + vid + '?enablejsapi=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
   yt = document.getElementById('yt');
@@ -33,7 +43,9 @@ window.addEventListener('message', function (ev) {
   var d = null;
   try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null; } catch (e) { return; }
   if (!d) return;
+  if (d.event === 'onReady') flushCmds();
   if (d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') {
+    flushCmds();
     var t = Math.floor(d.info.currentTime);
     if (t !== lastSent) {
       lastSent = t;
@@ -41,7 +53,8 @@ window.addEventListener('message', function (ev) {
     }
   }
   if (d.event === 'coachCmd' && yt && yt.contentWindow) {
-    try { yt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: d.func, args: d.args || [] }), '*'); } catch (e) { /* noop */ }
+    sendToYt(d.func, d.args || []);
+    if (!ytReady) sentCmds.push({ func: d.func, args: d.args || [] });
   }
 });
 </script>

@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '5.0';
+const APP_VERSION = '6.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
@@ -378,15 +378,14 @@ function jumpToVideo(g, vsec) {
   const id = ytId(g.video.url);
   if (!id) { toast('先にYouTubeのURLを保存してください'); return; }
   const sec = Math.max(0, Math.round(vsec));
-  const onVideoTab = curTab === 'video' && !document.getElementById('view-game').classList.contains('hidden');
-  if (onVideoTab && document.getElementById('ytFrame')) {
+  // YouTubeアプリやブラウザへは飛ばさず、アプリ内のプレーヤーでその場面から再生する
+  showView('view-game');
+  switchTab('video');
+  requestAnimationFrame(() => {
     ytCommand('seekTo', [sec, true]);
     ytCommand('playVideo');
     window.scrollTo(0, 0);
-    return;
-  }
-  const url = 'https://www.youtube.com/watch?v=' + id + '&t=' + sec + 's';
-  if (window.AndroidLink) window.AndroidLink.open(url); else window.open(url, '_blank');
+  });
 }
 function commentTargetLabel(g, c) {
   if (c.target === 'event') {
