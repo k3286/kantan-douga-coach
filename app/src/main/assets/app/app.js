@@ -5,8 +5,8 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '1.0';
-const APP_VERSION_CODE = 1;
+const APP_VERSION = '2.0';
+const APP_VERSION_CODE = 2;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -145,8 +145,8 @@ function showView(id) {
   }
 }
 function openGame(id) {
-  curGameId = id; curTab = 'record'; selPlayer = null;
-  showView('view-game'); switchTab('record'); renderGameHead();
+  curGameId = id; curTab = 'video'; selPlayer = null;
+  showView('view-game'); switchTab('video'); renderGameHead();
 }
 function switchTab(tab) {
   curTab = tab;
@@ -174,11 +174,14 @@ function renderHome() {
   list.innerHTML = games.map(g => {
     const own = teamScore(g, 'own'), opp = teamScore(g, 'opp');
     const nc = g.comments.length;
+    const latest = g.comments.length ? [...g.comments].sort((a, b) => b.ts - a.ts)[0] : null;
+    const latestTxt = latest ? (latest.text || stampLabel(latest.stamp)) : '';
     return '<button class="game-card" data-open="' + g.id + '">' +
       '<div class="gt">' + esc(g.ownTeam || '自チーム') + ' vs ' + esc(g.opponent || '相手') +
       (g.finished ? '<span class="badge">終了</span>' : '') + '</div>' +
       '<div class="gm">' + fmtDate(g.date) + (g.title ? '　' + esc(g.title) : '') + (g.venue ? '　' + esc(g.venue) : '') + '</div>' +
       '<div class="gs">' + own + ' - ' + opp + (nc ? '　コメント' + nc + '件' : '') + (g.video && g.video.url ? '　動画あり' : '') + '</div>' +
+      (latest ? '<div class="gc">最新コメント：' + esc(latest.author || 'コーチ') + '「' + esc(latestTxt.length > 40 ? latestTxt.slice(0, 40) + '…' : latestTxt) + '」</div>' : '') +
       '</button>';
   }).join('');
   for (const b of list.querySelectorAll('[data-open]')) b.addEventListener('click', () => openGame(b.dataset.open));
@@ -360,10 +363,47 @@ function jumpToVideo(g, vsec) {
   const url = 'https://www.youtube.com/watch?v=' + id + '&t=' + sec + 's';
   if (window.AndroidLink) window.AndroidLink.open(url); else window.open(url, '_blank');
 }
+function commentTargetLabel(g, c) {
+  if (c.target === 'event') {
+    const e = g.events.find(x => x.id === c.eventId);
+    if (!e) return '場面';
+    return '場面 ' + (e.vsec != null ? fmtVideo(e.vsec + (g.video.offset || 0)) + ' ' : '') + evLabel(e, g);
+  }
+  if (c.target === 'scene') return '動画 ' + fmtVideo((c.vsec || 0) + (g.video.offset || 0)) + ' の場面';
+  if (c.target === 'player') return c.no + '番へのコメント';
+  return '試合全体';
+}
+function commentCtx(g, c) {
+  if (c.target === 'event') return { kind: 'event', gameId: g.id, eventId: c.eventId };
+  if (c.target === 'scene') return { kind: 'scene', gameId: g.id, vsec: c.vsec };
+  if (c.target === 'player') return { kind: 'player', gameId: g.id, no: c.no };
+  return { kind: 'game', gameId: g.id };
+}
+function renderCommentFeed(g) {
+  const wrap = document.getElementById('commentFeed');
+  const tops = g.comments.filter(c => !c.parentId).sort((a, b) => b.ts - a.ts).slice(0, 30);
+  if (!tops.length) {
+    wrap.innerHTML = '<div class="note">まだコメントがありません。場面や試合全体に、最初のひとことをどうぞ。</div>';
+    return;
+  }
+  wrap.innerHTML = tops.map((c, i) => {
+    const rc = g.comments.filter(x => x.parentId === c.id).length;
+    const when = new Date(c.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return '<button class="feed-row" data-fi="' + i + '">' +
+      (c.stamp ? '<span class="stampchip ' + c.stamp + '">' + stampLabel(c.stamp) + '</span>' : '') +
+      '<span class="ft">' + esc(c.text || '') + '</span>' +
+      '<span class="fm">' + esc(c.author || 'コーチ') + ' ・ ' + esc(commentTargetLabel(g, c)) + (rc ? ' ・ 返信' + rc + '件' : '') + ' ・ ' + when + '</span>' +
+      '</button>';
+  }).join('');
+  for (const b of wrap.querySelectorAll('[data-fi]')) b.addEventListener('click', () => {
+    openThread(commentCtx(g, tops[+b.dataset.fi]), 'game');
+  });
+}
 function renderVideo() {
   const g = game(); if (!g) return;
   document.getElementById('videoUrl').value = g.video.url || '';
   document.getElementById('offVal').textContent = (g.video.offset > 0 ? '＋' : '') + (g.video.offset || 0) + '秒';
+  renderCommentFeed(g);
   const moments = [];
   for (const e of g.events) if (e.vsec != null) moments.push({ vsec: e.vsec, label: qLabel(e.q) + ' ' + evLabel(e, g), eventId: e.id, cc: evCommentCount(g, e.id) });
   for (const c of g.comments) if (c.target === 'scene' && !c.parentId) {
@@ -577,7 +617,11 @@ function makeSample() {
   });
   g.events.sort((a, b) => a.seq - b.seq);
   const e7 = g.events.find(e => e.no === '7' && e.type === 'shot3' && e.made);
-  g.comments.push({ id: uid(), parentId: null, author: '監督', text: 'いいシュートフォーム！次も同じタイミングで狙おう', stamp: 'nice', ts: Date.now() - 3600000, target: 'event', eventId: e7.id, no: null, vsec: null });
+  const cNiceId = uid() + 'c1';
+  g.comments.push({ id: cNiceId, parentId: null, author: '監督', text: 'いいシュートフォーム！次も同じタイミングで狙おう', stamp: 'nice', ts: Date.now() - 3600000, target: 'event', eventId: e7.id, no: null, vsec: null });
+  g.comments.push({ id: uid() + 'c2', parentId: cNiceId, author: '7番', text: '分かりました！次の試合でも狙います', stamp: null, ts: Date.now() - 3500000, target: 'event', eventId: e7.id, no: null, vsec: null });
+  g.comments.push({ id: uid() + 'c3', parentId: null, author: '監督', text: 'ここの戻りが遅れた場面です。次はここを直そう', stamp: 'fix', ts: Date.now() - 3400000, target: 'scene', eventId: null, no: null, vsec: 1300 });
+  g.comments.push({ id: uid() + 'c4', parentId: null, author: '監督', text: 'みんな最後までよく走りました。動画で一緒に振り返ろう', stamp: null, ts: Date.now() - 3300000, target: 'game', eventId: null, no: null, vsec: null });
   g.clock = { q: 3, remain: 240, running: false, stamp: 0 };
   g.vtimer = { elapsed: 1400, running: false, stamp: 0 };
   saveDB();

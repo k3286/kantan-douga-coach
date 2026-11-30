@@ -34,7 +34,7 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .home-foot { padding:16px 14px 30px; }
 .foot-row { display:flex; gap:8px; align-items:center; margin-bottom:9px; }
 .foot-row label { font-size:13px; font-weight:700; color:#6b695f; flex:none; }
-.foot-row input { flex:1; }
+.foot-row input { flex:1; min-width:0; }
 
 /* tabs */
 .tabs { display:flex; background:#fff; border-bottom:1.5px solid #e0ddd3; position:sticky; top:0; z-index:5; }
@@ -127,6 +127,15 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .moment-row { background:#fff; border:1.5px solid #e0ddd3; border-radius:12px; padding:8px 11px; margin-bottom:7px; display:flex; align-items:center; gap:8px; font-size:14px; }
 .moment-row .tm { color:#1f5fa8; font-size:13px; font-weight:800; flex:none; }
 .moment-row .lb { font-weight:700; flex:1; min-width:0; }
+
+/* comment feed (動画・コメント) */
+.feed-row { display:block; width:100%; text-align:left; background:#fff; border:1.5px solid #e0ddd3; border-radius:12px; padding:9px 11px; margin-bottom:7px; }
+.feed-row .ft { display:block; font-size:14px; font-weight:700; margin-top:2px; }
+.feed-row .fm { display:block; font-size:12px; color:#6b695f; margin-top:3px; }
+.feed-row .stampchip { display:inline-block; font-size:11px; font-weight:800; border-radius:999px; padding:2px 8px; background:#fdf1e3; color:#b05e00; }
+.feed-row .stampchip.important { background:#e7f0fa; color:#1f5fa8; }
+.feed-row .stampchip.fix { background:#e8f4ec; color:#2e7d4f; }
+.game-card .gc { font-size:13px; color:#6b695f; margin-top:3px; }
 
 /* config */
 .fld { display:block; font-size:13px; font-weight:700; color:#6b695f; margin-bottom:10px; }

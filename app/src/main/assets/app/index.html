@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>かんたんスタッツ</title>
+<title>かんたん動画コーチ</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,8 +11,8 @@
 <!-- ===== ホーム（試合一覧） ===== -->
 <section id="view-home" class="view">
   <header class="appbar">
-    <div class="ttl">かんたんスタッツ</div>
-    <div class="sub">コーチのための かんたん記録と動画の振り返り</div>
+    <div class="ttl">かんたん動画コーチ</div>
+    <div class="sub">動画にコメントして、選手に伝える</div>
   </header>
   <div class="home-actions">
     <button id="btnNewGame" class="btn-main">＋ 新しい試合</button>
@@ -22,7 +22,7 @@
   <div class="home-foot">
     <div class="foot-row">
       <label>コメントの表示名</label>
-      <input id="authorName" type="text" placeholder="例：河野コーチ">
+      <input id="authorName" type="text" placeholder="例：監督">
       <button id="btnAuthorSave" class="btn-mini">保存</button>
     </div>
     <div class="foot-row">
@@ -43,9 +43,9 @@
     </div>
   </header>
   <nav class="tabs" id="gameTabs">
-    <button data-tab="record" class="on">記録</button>
-    <button data-tab="stats">スタッツ</button>
-    <button data-tab="video">動画</button>
+    <button data-tab="video" class="on">動画・コメント</button>
+    <button data-tab="record">記録</button>
+    <button data-tab="stats">分析</button>
     <button data-tab="config">設定・共有</button>
   </nav>
 
@@ -74,6 +74,7 @@
 
     <div class="panel">
       <h3>選手を選んで、プレーをタップ</h3>
+      <p class="note">記録したプレーが、動画の場面とコメントの場所になります。</p>
       <div id="playerChips" class="players"></div>
       <div class="actions">
         <button class="a s2" data-act="shot2:1">2点 成功</button>
@@ -119,17 +120,18 @@
     </div>
   </div>
 
-  <!-- スタッツ -->
+  <!-- 分析 -->
   <div id="tab-stats" class="tabpanel hidden">
+    <p class="note">数字は、試合のあとで振り返るための分析です。</p>
     <div id="teamTotals" class="team-totals"></div>
     <div id="playerStats"></div>
     <p class="note">選手をタップすると、その選手の通算記録（選手ページ）が開きます。</p>
   </div>
 
-  <!-- 動画 -->
+  <!-- 動画・コメント -->
   <div id="tab-video" class="tabpanel hidden">
     <div class="panel">
-      <h3>YouTube動画</h3>
+      <h3>動画</h3>
       <input id="videoUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
       <div class="row-btns">
         <button id="btnVideoSave" class="btn-sub flex1">URLを保存</button>
@@ -144,7 +146,11 @@
       </div>
     </div>
     <div class="panel">
-      <h3>場面リスト</h3>
+      <h3>コメントの流れ</h3>
+      <div id="commentFeed"></div>
+    </div>
+    <div class="panel">
+      <h3>場面とコメント</h3>
       <div id="momentList"></div>
       <div class="row-btns">
         <button id="btnChapters" class="btn-sub flex1">チャプターを共有（YouTube概要欄用）</button>
