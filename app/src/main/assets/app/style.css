@@ -120,6 +120,15 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 
 /* video */
 .player-wrap { margin-bottom:10px; }
+/* 動画とコメントを一緒に見る: スマホでは再生画面を上に固定し、広い画面では横並びにする */
+.vmain, .vside { display:contents; }
+.vplayer { position:sticky; top:0; z-index:40; background:#fff; box-shadow:0 3px 12px rgba(20,30,60,.20); }
+@media (min-width:820px) {
+  .vgrid { display:grid; grid-template-columns:1.1fr .9fr; gap:0 14px; }
+  .vmain { display:block; position:sticky; top:8px; align-self:start; }
+  .vside { display:block; }
+  .vplayer { position:static; box-shadow:none; }
+}
 .player-wrap .pframe { position:relative; padding-top:56.25%; background:#000; border-radius:12px; overflow:hidden; }
 .player-wrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
 .moment-row { background:#fff; border:1.5px solid #e0ddd3; border-radius:12px; padding:8px 11px; margin-bottom:7px; display:flex; align-items:center; gap:8px; font-size:14px; }

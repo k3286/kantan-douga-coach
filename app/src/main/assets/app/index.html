@@ -122,6 +122,15 @@
 
   <!-- 動画・コメント -->
   <div id="tab-video" class="tabpanel hidden">
+   <div class="vgrid">
+    <div class="vmain">
+    <div class="panel vplayer">
+      <h3>動画を再生</h3>
+      <div id="playerWrap" class="player-wrap"></div>
+      <div class="row-btns">
+        <button id="btnSceneNow" class="btn-main flex1">⏸ 止めて、この場面にコメント</button>
+      </div>
+    </div>
     <div class="panel">
       <h3>動画</h3>
       <input id="videoUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
@@ -131,20 +140,15 @@
       </div>
       <p class="note">動画は「限定公開」がおすすめです（非公開だと他の人は見られません）。</p>
     </div>
-    <div class="panel">
-      <h3>動画を再生</h3>
-      <div id="playerWrap" class="player-wrap"></div>
-      <div class="row-btns">
-        <button id="btnSceneNow" class="btn-main flex1">⏸ 止めて、この場面にコメント</button>
-      </div>
-      <p class="note">動画を止めた位置に、そのままコメントを付けられます。時刻を手で入れて付けることもできます（下の「場面とコメント」）。</p>
     </div>
+    <div class="vside">
     <div class="panel">
       <h3>コメントの流れ</h3>
       <div id="commentFeed"></div>
     </div>
     <div class="panel">
       <h3>場面とコメント</h3>
+      <p class="note">動画を止めた位置にコメントを付けるほか、時刻を手で入れて付けることもできます。</p>
       <div id="momentList"></div>
       <div class="row-btns">
         <button id="btnChapters" class="btn-sub flex1">チャプターを共有（YouTube概要欄用）</button>
@@ -159,6 +163,8 @@
       <div id="gameCommentCount" class="note"></div>
       <button id="btnGameThread" class="btn-sub">スレッドを開く</button>
     </div>
+    </div>
+   </div>
   </div>
 
   <!-- 設定・共有 -->
