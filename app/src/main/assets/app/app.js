@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '9.0';
+const APP_VERSION = '10.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
@@ -384,6 +384,13 @@ function jumpToVideo(g, vsec) {
   if (!id) { toast('先にYouTubeのURLを保存してください'); return; }
   const sec = Math.max(0, Math.round(vsec));
   // YouTubeアプリやブラウザへは飛ばさず、アプリ内のプレーヤーでその場面から再生する
+  const onVideo = curTab === 'video' && !document.getElementById('view-game').classList.contains('hidden');
+  if (onVideo) {
+    // すでに動画タブにいるなら、再生位置を動かすだけ（画面の組み直しやスクロールはしない）
+    ytCommand('seekTo', [sec, true]);
+    ytCommand('playVideo');
+    return;
+  }
   showView('view-game');
   switchTab('video');
   requestAnimationFrame(() => {
