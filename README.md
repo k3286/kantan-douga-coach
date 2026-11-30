@@ -5,6 +5,29 @@
 - パッケージ名: jp.k3286.kantandougacoach
 - 現在のバージョン: 3.0（versionCode 3）
 - v1は「かんたんスタッツ」という名前でしたが、中心が「動画とコメント」であることがはっきりしたため、v2で名前と画面の組み方を変え、v3でパッケージ名とリポジトリ名も合わせました。旧バージョンで書き出したファイルも、そのまま取り込めます
+- 使い方マニュアル: https://k3286.github.io/kantan-douga-coach/help.html
+
+## 画面イメージ
+
+ホーム（試合一覧）
+
+<img src="docs/images/home.png" width="300" alt="ホーム画面">
+
+動画・コメント（コメントの流れと場面）
+
+<img src="docs/images/video-comments.png" width="300" alt="動画・コメント画面">
+
+記録
+
+<img src="docs/images/record.png" width="300" alt="記録画面">
+
+分析
+
+<img src="docs/images/stats.png" width="300" alt="分析画面">
+
+コメント（スレッド）
+
+<img src="docs/images/thread.png" width="300" alt="コメント画面">
 
 ## できること
 
