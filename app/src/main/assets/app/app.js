@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '4.0';
+const APP_VERSION = '5.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
@@ -346,7 +346,9 @@ function ytId(url) {
   const m = String(url).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/);
   return m ? m[1] : null;
 }
-/* ---------- 動画プレーヤー（YouTube埋め込み） ---------- */
+/* ---------- 動画プレーヤー（自前のプレーヤーページ経由でYouTube再生） ---------- */
+const PLAYER_ORIGIN = 'https://k3286.github.io';
+const PLAYER_URL = PLAYER_ORIGIN + '/kantan-douga-coach/player.html?v=';
 let ytTime = null;    // プレーヤーが知らせてくる再生位置（秒）
 let ytFrameId = null; // 表示中の動画ID（同じなら作り直さない）
 function setupPlayer(g) {
@@ -359,21 +361,18 @@ function setupPlayer(g) {
   }
   if (ytFrameId === id && document.getElementById('ytFrame')) return;
   ytFrameId = id; ytTime = null;
-  wrap.innerHTML = '<div class="pframe"><iframe id="ytFrame" title="試合動画" src="https://www.youtube.com/embed/' + id + '?enablejsapi=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
-  const f = document.getElementById('ytFrame');
-  f.addEventListener('load', () => {
-    try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'ytp' }), '*'); } catch (e) { /* 取れない場合は手入力に任せる */ }
-  });
+  wrap.innerHTML = '<div class="pframe"><iframe id="ytFrame" title="試合動画" src="' + PLAYER_URL + id + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
 }
 window.addEventListener('message', (ev) => {
+  if (ev.origin !== PLAYER_ORIGIN) return;
   try {
     const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
-    if (d && d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') ytTime = d.info.currentTime;
-  } catch (e) { /* YouTube以外からのメッセージは無視する */ }
+    if (d && d.event === 'coachTime' && typeof d.currentTime === 'number') ytTime = d.currentTime;
+  } catch (e) { /* プレーヤー以外からのメッセージは無視する */ }
 });
 function ytCommand(func, args) {
   const f = document.getElementById('ytFrame');
-  if (f && f.contentWindow) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch (e) { /* noop */ } }
+  if (f && f.contentWindow) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'coachCmd', func, args: args || [] }), PLAYER_ORIGIN); } catch (e) { /* noop */ } }
 }
 function jumpToVideo(g, vsec) {
   const id = ytId(g.video.url);
