@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '3.0';
+const APP_VERSION = '4.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
@@ -110,22 +110,16 @@ function evLabel(e, g) {
 function commentsFor(g, pred) { return g.comments.filter(pred); }
 function evCommentCount(g, eventId) { return commentsFor(g, c => c.target === 'event' && c.eventId === eventId).length; }
 
-/* ---------- 時計・動画タイマー ---------- */
+/* ---------- 時計 ---------- */
 function clockRemain(g) {
   const c = g.clock;
   if (!c.running) return c.remain;
   return Math.max(0, c.remain - (Date.now() - c.stamp) / 1000);
 }
-function videoElapsed(g) {
-  const v = g.vtimer;
-  if (!v.running) return v.elapsed;
-  return v.elapsed + (Date.now() - v.stamp) / 1000;
-}
 setInterval(() => {
   const g = game(); if (!g) return;
   if (curTab === 'record' && !document.getElementById('view-game').classList.contains('hidden')) {
     document.getElementById('sbClock').textContent = fmtClock(clockRemain(g));
-    document.getElementById('vtTime').textContent = fmtVideo(videoElapsed(g));
     if (g.clock.running && clockRemain(g) <= 0) {
       g.clock.running = false; g.clock.remain = 0; saveDB(); renderRecord();
       toast('クォーター終了の時間です');
@@ -192,9 +186,8 @@ function newGame(seed) {
   const g = {
     id: uid(), date: iso, title: '', ownTeam: '', opponent: '', venue: '', qLen: 6,
     roster: [], events: [], comments: [],
-    video: { url: '', offset: 0 },
+    video: { url: '' },
     clock: { q: 1, remain: 360, running: false, stamp: 0 },
-    vtimer: { elapsed: 0, running: false, stamp: 0 },
     finished: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
   };
   if (seed) Object.assign(g, seed);
@@ -219,9 +212,6 @@ function renderRecord() {
   document.getElementById('sbQ').textContent = qLabel(g.clock.q) + (g.finished ? '（終了）' : '');
   document.getElementById('sbClock').textContent = fmtClock(clockRemain(g));
   document.getElementById('clkToggle').textContent = g.clock.running ? '⏸' : '▶';
-  document.getElementById('vtTime').textContent = fmtVideo(videoElapsed(g));
-  document.getElementById('vtToggle').textContent = g.vtimer.running ? '⏸ 一時停止' : '▶ スタート';
-  document.getElementById('vtDot').classList.toggle('on', !!g.vtimer.running);
   document.getElementById('oppFouls').textContent = g.events.filter(e => e.team === 'opp' && e.type === 'pf' && e.q === g.clock.q).length;
 
   const court = onCourt(g);
@@ -245,7 +235,7 @@ function evRowHtml(g, e, withDel) {
   const cnt = evCommentCount(g, e.id);
   return '<div class="evrow"><span class="tm">' + qLabel(e.q) + ' ' + fmtClock(e.remain) + '</span>' +
     '<span class="lb">' + esc(evLabel(e, g)) + '</span>' +
-    (e.vsec != null && g.video.url ? '<button class="jump" data-jump="' + e.id + '">▶ ' + fmtVideo(e.vsec + (g.video.offset || 0)) + '</button>' : '') +
+    (e.vsec != null && g.video.url ? '<button class="jump" data-jump="' + e.id + '">▶ ' + fmtVideo(e.vsec) + '</button>' : '') +
     '<button class="cbtn" data-thread="' + e.id + '">コメント' + (cnt ? ' ' + cnt : '') + '</button>' +
     (withDel ? '<button class="dbtn" data-del="' + e.id + '">削除</button>' : '') +
     '</div>';
@@ -267,7 +257,7 @@ function addEvent(partial) {
   const e = Object.assign({
     id: uid(), seq: g.events.length ? Math.max(...g.events.map(x => x.seq)) + 1 : 1,
     q: g.clock.q, remain: Math.round(clockRemain(g)),
-    vsec: g.vtimer.running || g.vtimer.elapsed > 0 ? Math.round(videoElapsed(g)) : null,
+    vsec: null,
     team: 'own', no: null, type: '', made: false, dir: null
   }, partial);
   g.events.push(e);
@@ -356,10 +346,46 @@ function ytId(url) {
   const m = String(url).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/);
   return m ? m[1] : null;
 }
+/* ---------- 動画プレーヤー（YouTube埋め込み） ---------- */
+let ytTime = null;    // プレーヤーが知らせてくる再生位置（秒）
+let ytFrameId = null; // 表示中の動画ID（同じなら作り直さない）
+function setupPlayer(g) {
+  const wrap = document.getElementById('playerWrap');
+  const id = ytId(g.video.url);
+  if (!id) {
+    ytFrameId = null; ytTime = null;
+    wrap.innerHTML = '<div class="note">URLを保存すると、ここで動画を再生できます。</div>';
+    return;
+  }
+  if (ytFrameId === id && document.getElementById('ytFrame')) return;
+  ytFrameId = id; ytTime = null;
+  wrap.innerHTML = '<div class="pframe"><iframe id="ytFrame" title="試合動画" src="https://www.youtube.com/embed/' + id + '?enablejsapi=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
+  const f = document.getElementById('ytFrame');
+  f.addEventListener('load', () => {
+    try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'ytp' }), '*'); } catch (e) { /* 取れない場合は手入力に任せる */ }
+  });
+}
+window.addEventListener('message', (ev) => {
+  try {
+    const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
+    if (d && d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') ytTime = d.info.currentTime;
+  } catch (e) { /* YouTube以外からのメッセージは無視する */ }
+});
+function ytCommand(func, args) {
+  const f = document.getElementById('ytFrame');
+  if (f && f.contentWindow) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch (e) { /* noop */ } }
+}
 function jumpToVideo(g, vsec) {
   const id = ytId(g.video.url);
   if (!id) { toast('先にYouTubeのURLを保存してください'); return; }
-  const sec = Math.max(0, Math.round(vsec + (g.video.offset || 0)));
+  const sec = Math.max(0, Math.round(vsec));
+  const onVideoTab = curTab === 'video' && !document.getElementById('view-game').classList.contains('hidden');
+  if (onVideoTab && document.getElementById('ytFrame')) {
+    ytCommand('seekTo', [sec, true]);
+    ytCommand('playVideo');
+    window.scrollTo(0, 0);
+    return;
+  }
   const url = 'https://www.youtube.com/watch?v=' + id + '&t=' + sec + 's';
   if (window.AndroidLink) window.AndroidLink.open(url); else window.open(url, '_blank');
 }
@@ -367,9 +393,9 @@ function commentTargetLabel(g, c) {
   if (c.target === 'event') {
     const e = g.events.find(x => x.id === c.eventId);
     if (!e) return '場面';
-    return '場面 ' + (e.vsec != null ? fmtVideo(e.vsec + (g.video.offset || 0)) + ' ' : '') + evLabel(e, g);
+    return '場面 ' + (e.vsec != null ? fmtVideo(e.vsec) + ' ' : '') + evLabel(e, g);
   }
-  if (c.target === 'scene') return '動画 ' + fmtVideo((c.vsec || 0) + (g.video.offset || 0)) + ' の場面';
+  if (c.target === 'scene') return '動画 ' + fmtVideo(c.vsec || 0) + ' の場面';
   if (c.target === 'player') return c.no + '番へのコメント';
   return '試合全体';
 }
@@ -402,7 +428,7 @@ function renderCommentFeed(g) {
 function renderVideo() {
   const g = game(); if (!g) return;
   document.getElementById('videoUrl').value = g.video.url || '';
-  document.getElementById('offVal').textContent = (g.video.offset > 0 ? '＋' : '') + (g.video.offset || 0) + '秒';
+  setupPlayer(g);
   renderCommentFeed(g);
   const moments = [];
   for (const e of g.events) if (e.vsec != null) moments.push({ vsec: e.vsec, label: qLabel(e.q) + ' ' + evLabel(e, g), eventId: e.id, cc: evCommentCount(g, e.id) });
@@ -411,11 +437,11 @@ function renderVideo() {
   }
   moments.sort((a, b) => a.vsec - b.vsec);
   document.getElementById('momentList').innerHTML = moments.length ? moments.map((m, i) =>
-    '<div class="moment-row"><span class="tm">' + fmtVideo(m.vsec + (g.video.offset || 0)) + '</span>' +
+    '<div class="moment-row"><span class="tm">' + fmtVideo(m.vsec) + '</span>' +
     '<span class="lb">' + esc(m.label) + '</span>' +
     '<button class="cbtn jump-c" data-mi="' + i + '">コメント' + (m.cc ? ' ' + m.cc : '') + '</button>' +
     '<button class="jump" data-mj="' + i + '">▶</button></div>'
-  ).join('') : '<div class="note">まだ場面がありません。記録を入れると、動画タイマーの時刻と一緒にここへ並びます。</div>';
+  ).join('') : '<div class="note">まだ場面がありません。動画を見ながら、下の「その場面にコメント」で時刻を入れると、ここへ並びます。</div>';
   const ml = document.getElementById('momentList');
   for (const b of ml.querySelectorAll('[data-mj]')) b.addEventListener('click', () => jumpToVideo(g, moments[+b.dataset.mj].vsec));
   for (const b of ml.querySelectorAll('[data-mi]')) b.addEventListener('click', () => {
@@ -428,8 +454,8 @@ function renderVideo() {
 }
 function chaptersText(g) {
   const lines = [];
-  const evs = g.events.filter(e => e.vsec != null).sort((a, b) => a.vsec - b.vsec);
-  for (const e of evs) lines.push(fmtVideo(e.vsec + (g.video.offset || 0)) + ' ' + qLabel(e.q) + ' ' + evLabel(e, g));
+  const scenes = g.comments.filter(c => c.target === 'scene' && !c.parentId).sort((a, b) => (a.vsec || 0) - (b.vsec || 0));
+  for (const c of scenes) lines.push(fmtVideo(c.vsec || 0) + ' ' + (c.stamp ? stampLabel(c.stamp) : (c.text || '場面').slice(0, 24)));
   return lines.join('\n');
 }
 
@@ -455,7 +481,7 @@ function renderThread() {
     if (e) vsec = e.vsec;
     document.getElementById('threadSub').textContent = (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手');
   } else if (threadCtx.kind === 'scene') {
-    title = '動画 ' + fmtVideo(threadCtx.vsec + (g.video.offset || 0)) + ' の場面';
+    title = '動画 ' + fmtVideo(threadCtx.vsec) + ' の場面';
     vsec = threadCtx.vsec;
     document.getElementById('threadSub').textContent = (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手');
   } else if (threadCtx.kind === 'player') {
@@ -465,7 +491,7 @@ function renderThread() {
     title = '試合全体へのコメント';
     document.getElementById('threadSub').textContent = (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手');
   }
-  head.innerHTML = '<div class="mt">' + esc(title) + '</div>' + (vsec != null && g.video.url ? '<button class="jump" id="thJump">▶ ' + fmtVideo(vsec + (g.video.offset || 0)) + '</button>' : '');
+  head.innerHTML = '<div class="mt">' + esc(title) + '</div>' + (vsec != null && g.video.url ? '<button class="jump" id="thJump">▶ ' + fmtVideo(vsec) + '</button>' : '');
   const jb = document.getElementById('thJump');
   if (jb) jb.addEventListener('click', () => jumpToVideo(g, vsec));
 
@@ -598,18 +624,18 @@ function makeSample() {
   const roster = ['4', '5', '6', '7', '9', '11', '13', '15'].map(no => ({ no, name: '' }));
   const g = newGame({
     date: '2026-11-29', title: '練習試合', ownTeam: 'さくら', opponent: 'ひまわり', venue: 'みどり体育館',
-    roster, video: { url: '', offset: 0 }
+    roster, video: { url: '' }
   });
   const evs = [
-    ['shot2', '4', 1, 1, 352, 305], ['shot3', '7', 0, 1, 330, 327], ['shot2', '7', 1, 1, 300, 355],
-    ['reb', '4', null, 1, 296, 360], ['shot2', '9', 1, 1, 250, 405], ['pf', '11', null, 1, 230, 425],
-    ['shot3', '9', 1, 2, 340, 760], ['ast', '7', null, 2, 338, 762], ['shot2', '11', 1, 2, 290, 810],
-    ['stl', '9', null, 2, 260, 840], ['shot2', '9', 1, 2, 255, 845], ['ft', '4', 1, 2, 200, 900],
-    ['shot2', '7', 1, 3, 330, 1300], ['shot3', '7', 1, 3, 312, 1325], ['reb', '15', null, 3, 300, 1340],
-    ['shot2', '15', 0, 3, 280, 1360], ['shot2', '4', 1, 3, 240, 1400]
+    ['shot2', '4', 1, 1, 352], ['shot3', '7', 0, 1, 330], ['shot2', '7', 1, 1, 300],
+    ['reb', '4', null, 1, 296], ['shot2', '9', 1, 1, 250], ['pf', '11', null, 1, 230],
+    ['shot3', '9', 1, 2, 340], ['ast', '7', null, 2, 338], ['shot2', '11', 1, 2, 290],
+    ['stl', '9', null, 2, 260], ['shot2', '9', 1, 2, 255], ['ft', '4', 1, 2, 200],
+    ['shot2', '7', 1, 3, 330], ['shot3', '7', 1, 3, 312], ['reb', '15', null, 3, 300],
+    ['shot2', '15', 0, 3, 280], ['shot2', '4', 1, 3, 240]
   ];
   evs.forEach((a, i) => {
-    g.events.push({ id: uid() + i, seq: i + 1, q: a[3], remain: a[4], vsec: a[5], team: 'own', no: a[1], type: a[0], made: a[2] === 1, dir: null });
+    g.events.push({ id: uid() + i, seq: i + 1, q: a[3], remain: a[4], vsec: null, team: 'own', no: a[1], type: a[0], made: a[2] === 1, dir: null });
   });
   const opp = [[1, 'shot2', 340], [1, 'shot3', 280], [2, 'shot2', 320], [2, 'shot2', 240], [3, 'shot2', 300], [3, 'ft', 210]];
   opp.forEach((a, i) => {
@@ -620,10 +646,10 @@ function makeSample() {
   const cNiceId = uid() + 'c1';
   g.comments.push({ id: cNiceId, parentId: null, author: '監督', text: 'いいシュートフォーム！次も同じタイミングで狙おう', stamp: 'nice', ts: Date.now() - 3600000, target: 'event', eventId: e7.id, no: null, vsec: null });
   g.comments.push({ id: uid() + 'c2', parentId: cNiceId, author: '7番', text: '分かりました！次の試合でも狙います', stamp: null, ts: Date.now() - 3500000, target: 'event', eventId: e7.id, no: null, vsec: null });
+  g.comments.push({ id: uid() + 'c5', parentId: null, author: '監督', text: 'ここ、9番がよく走って決めた場面です', stamp: 'nice', ts: Date.now() - 3450000, target: 'scene', eventId: null, no: null, vsec: 845 });
   g.comments.push({ id: uid() + 'c3', parentId: null, author: '監督', text: 'ここの戻りが遅れた場面です。次はここを直そう', stamp: 'fix', ts: Date.now() - 3400000, target: 'scene', eventId: null, no: null, vsec: 1300 });
   g.comments.push({ id: uid() + 'c4', parentId: null, author: '監督', text: 'みんな最後までよく走りました。動画で一緒に振り返ろう', stamp: null, ts: Date.now() - 3300000, target: 'game', eventId: null, no: null, vsec: null });
   g.clock = { q: 3, remain: 240, running: false, stamp: 0 };
-  g.vtimer = { elapsed: 1400, running: false, stamp: 0 };
   saveDB();
   return g;
 }
@@ -665,17 +691,6 @@ function init() {
   });
   document.getElementById('clkMinus').addEventListener('click', () => { const g = game(); g.clock.remain = Math.max(0, clockRemain(g) - 10); g.clock.stamp = Date.now(); saveDB(); renderRecord(); });
   document.getElementById('clkPlus').addEventListener('click', () => { const g = game(); g.clock.remain = clockRemain(g) + 10; g.clock.stamp = Date.now(); saveDB(); renderRecord(); });
-  document.getElementById('vtToggle').addEventListener('click', () => {
-    const g = game(); if (!g) return;
-    if (g.vtimer.running) { g.vtimer.elapsed = videoElapsed(g); g.vtimer.running = false; }
-    else { g.vtimer.stamp = Date.now(); g.vtimer.running = true; }
-    saveDB(); renderRecord();
-  });
-  document.getElementById('vtReset').addEventListener('click', () => {
-    const g = game(); if (!g) return;
-    if (!confirm('動画タイマーを 0 に戻しますか？')) return;
-    g.vtimer = { elapsed: 0, running: false, stamp: 0 }; saveDB(); renderRecord();
-  });
   for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => {
     const g = game(); if (!g) return;
     if (!selPlayer) { toast('先に選手を選んでください'); return; }
@@ -702,7 +717,7 @@ function init() {
     const g = game(); if (!g) return;
     if (!g.finished && !confirm('試合終了にしますか？')) return;
     g.finished = !g.finished;
-    if (g.finished) { g.clock.running = false; g.vtimer.running = false; }
+    if (g.finished) { g.clock.running = false; }
     g.updatedAt = new Date().toISOString(); saveDB(); renderGameHead(); renderRecord();
   });
 
@@ -715,8 +730,13 @@ function init() {
     const g = game(); if (!g.video.url) { toast('URLが未保存です'); return; }
     if (window.AndroidLink) window.AndroidLink.open(g.video.url); else window.open(g.video.url, '_blank');
   });
-  document.getElementById('offMinus').addEventListener('click', () => { const g = game(); g.video.offset = (g.video.offset || 0) - 5; saveDB(); renderVideo(); });
-  document.getElementById('offPlus').addEventListener('click', () => { const g = game(); g.video.offset = (g.video.offset || 0) + 5; saveDB(); renderVideo(); });
+  document.getElementById('btnSceneNow').addEventListener('click', () => {
+    const g = game(); if (!g) return;
+    if (!ytId(g.video.url)) { toast('先に動画のURLを保存してください'); return; }
+    ytCommand('pauseVideo');
+    if (ytTime == null) { toast('止めた位置が取れませんでした。下の欄に時刻を入れてください'); return; }
+    openThread({ kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) }, 'game');
+  });
   document.getElementById('btnChapters').addEventListener('click', () => {
     const g = game(); const txt = chaptersText(g);
     if (!txt) { toast('場面がまだありません'); return; }
@@ -726,7 +746,7 @@ function init() {
   document.getElementById('btnSceneComment').addEventListener('click', () => {
     const g = game(); const sec = parseTimeStr(document.getElementById('sceneTime').value);
     if (sec == null) { toast('時刻を「12:34」の形で入れてください'); return; }
-    openThread({ kind: 'scene', gameId: g.id, vsec: sec - (g.video.offset || 0) }, 'game');
+    openThread({ kind: 'scene', gameId: g.id, vsec: sec }, 'game');
   });
   document.getElementById('btnGameThread').addEventListener('click', () => {
     const g = game(); openThread({ kind: 'game', gameId: g.id }, 'game');

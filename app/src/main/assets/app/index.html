@@ -64,17 +64,9 @@
       </div>
       <div class="sb-team"><div class="sb-name" id="sbOppName">相手</div><div class="sb-pts" id="sbOppPts">0</div></div>
     </div>
-    <div class="videobar">
-      <span class="rec" id="vtDot"></span>
-      <span>動画タイマー <b id="vtTime">0:00</b></span>
-      <button id="vtToggle" class="btn-mini">▶ スタート</button>
-      <button id="vtReset" class="btn-mini ghost">リセット</button>
-      <span class="vt-hint">撮影が始まったらスタート</span>
-    </div>
-
     <div class="panel">
       <h3>選手を選んで、プレーをタップ</h3>
-      <p class="note">記録したプレーが、動画の場面とコメントの場所になります。</p>
+      <p class="note">記録したプレーには、あとからコメントを付けられます。</p>
       <div id="playerChips" class="players"></div>
       <div class="actions">
         <button class="a s2" data-act="shot2:1">2点 成功</button>
@@ -138,12 +130,14 @@
         <button id="btnVideoOpen" class="btn-sub flex1">動画を開く</button>
       </div>
       <p class="note">動画は「限定公開」がおすすめです（非公開だと他の人は見られません）。</p>
-      <div class="offset-row">
-        <span>場面ジャンプのズレ調整</span>
-        <button id="offMinus" class="btn-mini">−5秒</button>
-        <b id="offVal">0秒</b>
-        <button id="offPlus" class="btn-mini">＋5秒</button>
+    </div>
+    <div class="panel">
+      <h3>動画を再生</h3>
+      <div id="playerWrap" class="player-wrap"></div>
+      <div class="row-btns">
+        <button id="btnSceneNow" class="btn-main flex1">⏸ 止めて、この場面にコメント</button>
       </div>
+      <p class="note">動画を止めた位置に、そのままコメントを付けられます。時刻を手で入れて付けることもできます（下の「場面とコメント」）。</p>
     </div>
     <div class="panel">
       <h3>コメントの流れ</h3>

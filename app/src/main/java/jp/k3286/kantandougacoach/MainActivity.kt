@@ -86,6 +86,7 @@ class MainActivity : Activity() {
             displayZoomControls = false
             loadWithOverviewMode = true
             useWideViewPort = true
+            mediaPlaybackRequiresUserGesture = false // YouTube埋め込み再生のため
         }
         // JavaScript からファイル（JSON）を端末へ保存するためのブリッジ
         val sb = SaveBridge(this, webView)
