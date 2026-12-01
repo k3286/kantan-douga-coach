@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '13.0';
+const APP_VERSION = '14.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
