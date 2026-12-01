@@ -175,6 +175,8 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .vlink { background:none; border:none; padding:0 2px; font-size:12px; color:#2f6bd8; text-decoration:underline; }
 .title-edit { display:flex; gap:8px; align-items:center; margin:6px 0 2px; }
 .title-edit .ititle { flex:1; border:1.5px solid #ddd9cf; border-radius:9px; padding:8px 10px; font-size:14px; background:#fbfaf7; }
+.btn-mic { flex:none; width:44px; border:1.5px solid #ddd9cf; border-radius:10px; background:#fff; font-size:17px; }
+.btn-mic.on { background:#ffe3e3; border-color:#e88; }
 .stamps { display:flex; gap:7px; margin-bottom:9px; }
 .stamp { font-size:12px; font-weight:800; border-radius:999px; padding:5px 11px; border:1.5px solid #f0d9b5; background:#fdf1e3; color:#b05e00; }
 .stamp.imp { background:#e7f0fa; color:#1f5fa8; border-color:#c3d9f2; }

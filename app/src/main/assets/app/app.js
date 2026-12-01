@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '11.0';
+const APP_VERSION = '12.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
@@ -355,17 +355,23 @@ function ytId(url) {
 const PLAYER_ORIGIN = 'https://k3286.github.io';
 const PLAYER_URL = PLAYER_ORIGIN + '/kantan-douga-coach/player.html?v=';
 let ytTime = null;    // プレーヤーが知らせてくる再生位置（秒）
+let ytState = null;   // プレーヤーの状態（1=再生中, 2=一時停止, 0=終了）
 let ytFrameId = null; // 表示中の動画ID（同じなら作り直さない）
+function renderSceneBtn() {
+  const btn = document.getElementById('btnSceneNow');
+  if (!btn) return;
+  btn.textContent = (ytState === 2 || ytState === 0) ? '▶ 再開' : '⏸ 止めて、コメント';
+}
 function setupPlayer(g) {
   const wrap = document.getElementById('playerWrap');
   const id = ytId(g.video.url);
   if (!id) {
-    ytFrameId = null; ytTime = null;
+    ytFrameId = null; ytTime = null; ytState = null; renderSceneBtn();
     wrap.innerHTML = '<div class="note">URLを保存すると、ここで動画を再生できます。</div>';
     return;
   }
   if (ytFrameId === id && document.getElementById('ytFrame')) return;
-  ytFrameId = id; ytTime = null;
+  ytFrameId = id; ytTime = null; ytState = null; renderSceneBtn();
   wrap.innerHTML = '<div class="pframe"><iframe id="ytFrame" title="試合動画" src="' + PLAYER_URL + id + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
 }
 window.addEventListener('message', (ev) => {
@@ -373,6 +379,7 @@ window.addEventListener('message', (ev) => {
   try {
     const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
     if (d && d.event === 'coachTime' && typeof d.currentTime === 'number') ytTime = d.currentTime;
+    if (d && d.event === 'coachState' && typeof d.state === 'number') { ytState = d.state; renderSceneBtn(); }
   } catch (e) { /* プレーヤー以外からのメッセージは無視する */ }
 });
 function ytCommand(func, args) {
@@ -389,6 +396,7 @@ function jumpToVideo(g, vsec) {
     // すでに動画タブにいるなら、再生位置を動かすだけ（画面の組み直しやスクロールはしない）
     ytCommand('seekTo', [sec, true]);
     ytCommand('playVideo');
+    ytState = 1; renderSceneBtn();
     return;
   }
   showView('view-game');
@@ -396,6 +404,7 @@ function jumpToVideo(g, vsec) {
   requestAnimationFrame(() => {
     ytCommand('seekTo', [sec, true]);
     ytCommand('playVideo');
+    ytState = 1; renderSceneBtn();
     window.scrollTo(0, 0);
   });
 }
@@ -593,7 +602,7 @@ function renderInlineThread() {
     '<button class="stamp nice" data-stamp="nice">ナイスプレー！</button>' +
     '<button class="stamp imp" data-stamp="important">ここ大事</button>' +
     '<button class="stamp fix" data-stamp="fix">次はここを直そう</button></div>' +
-    '<div class="inrow"><input class="itext" type="text" placeholder="コメントを書く…"><button class="btn-send" id="inlSend">投稿</button></div>' +
+    '<div class="inrow"><input class="itext" type="text" placeholder="コメントを書く…"><button class="btn-mic" id="inlMic" title="音声入力">🎤</button><button class="btn-send" id="inlSend">投稿</button></div>' +
     '<div class="reply-note inote"></div></div>';
   const jb = document.getElementById('inlJump');
   if (jb) jb.addEventListener('click', () => jumpToVideo(g, t.vsec));
@@ -622,7 +631,38 @@ function renderInlineThread() {
     for (const x of panel.querySelectorAll('.stamp')) x.classList.toggle('sel', x.dataset.stamp === inlStamp);
   });
   document.getElementById('inlSend').addEventListener('click', postInlineComment);
+  document.getElementById('inlMic').addEventListener('click', startCommentVoice);
 }
+
+/* ---------- コメントの音声入力（AndroidVoice ブリッジ） ---------- */
+function voiceAvailable() {
+  return !!(window.AndroidVoice && typeof window.AndroidVoice.startRecognition === 'function');
+}
+function startCommentVoice() {
+  const btn = document.getElementById('inlMic');
+  if (!voiceAvailable()) { toast('音声入力はアプリでのみ使えます'); return; }
+  if (btn) btn.classList.add('on');
+  toast('音声入力中…話してください');
+  try {
+    window.AndroidVoice.startRecognition();
+  } catch (e) {
+    if (btn) btn.classList.remove('on');
+    toast('音声入力を開始できませんでした');
+  }
+}
+window.onVoiceResult = function (text) {
+  const btn = document.getElementById('inlMic'); if (btn) btn.classList.remove('on');
+  if (!inlinePanel) return;
+  const inp = inlinePanel.querySelector('.itext'); if (!inp) return;
+  inp.value = (inp.value || '') + String(text || '');
+  inp.focus({ preventScroll: true });
+};
+window.onVoiceError = function (code) {
+  const btn = document.getElementById('inlMic'); if (btn) btn.classList.remove('on');
+  if (code === -1) toast('マイクの許可が必要です');
+  else if (code === -2) toast('この端末では音声認識が使えません');
+  else toast('聞き取れませんでした。もう一度お試しください');
+};
 function postInlineComment() {
   const panel = inlinePanel; if (!panel || !inlineCtx) return;
   const g = DB.games.find(x => x.id === inlineCtx.gameId); if (!g) return;
@@ -848,7 +888,14 @@ function init() {
   document.getElementById('btnSceneNow').addEventListener('click', () => {
     const g = game(); if (!g) return;
     if (!ytId(g.video.url)) { toast('先に動画のURLを保存してください'); return; }
+    if (ytState === 2 || ytState === 0) {
+      // 止まっている間は「再開」ボタンになる
+      ytCommand('playVideo');
+      ytState = 1; renderSceneBtn();
+      return;
+    }
     ytCommand('pauseVideo');
+    ytState = 2; renderSceneBtn();
     if (ytTime == null) { toast('止めた位置が取れませんでした。下の欄に時刻を入れてください'); return; }
     openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) });
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });

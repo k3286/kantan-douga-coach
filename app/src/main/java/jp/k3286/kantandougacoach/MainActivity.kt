@@ -1,10 +1,15 @@
 package jp.k3286.kantandougacoach
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
@@ -26,7 +31,8 @@ import org.json.JSONObject
  * assets/app/ 以下の HTML/CSS/JS で実装し、WebView ではできないことだけを
  * ブリッジで Android 側へ委ねます：ファイル保存（SaveBridge）、
  * ファイル読み込み（BackupBridge）、共有（ShareBridge）、
- * 画面のスリープ防止（ScreenBridge）、外部リンク（LinkBridge）。
+ * 画面のスリープ防止（ScreenBridge）、外部リンク（LinkBridge）、
+ * コメントの音声入力（VoiceBridge）。
  * データは WebView の localStorage に自動保存されます。
  */
 class MainActivity : Activity() {
@@ -34,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var saveBridge: SaveBridge? = null
     private var backupBridge: BackupBridge? = null
+    private var voiceBridge: VoiceBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,8 +109,34 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(ShareBridge(this), "AndroidShare")
         // JavaScript から外部リンク（YouTube など）を開くためのブリッジ
         webView.addJavascriptInterface(LinkBridge(this), "AndroidLink")
+        // JavaScript からコメントの音声入力を行うためのブリッジ
+        val vb = VoiceBridge(this, webView)
+        voiceBridge = vb
+        webView.addJavascriptInterface(vb, "AndroidVoice")
 
         webView.loadUrl("file:///android_asset/app/index.html")
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == VoiceBridge.REQUEST_RECORD_AUDIO) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                voiceBridge?.startListening()
+            } else {
+                voiceBridge?.notifyError(VoiceBridge.ERROR_PERMISSION_DENIED)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        voiceBridge?.release()
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
@@ -371,6 +404,120 @@ class MainActivity : Activity() {
                     Toast.makeText(context, "リンクを開けませんでした", Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    /**
+     * JavaScript 側の window.AndroidVoice.startRecognition() から呼ばれ、
+     * 端末の音声認識（SpeechRecognizer）で話した言葉を文字にし、
+     * window.onVoiceResult(text) / window.onVoiceError(code) で返すブリッジ。
+     * コメント入力欄の音声入力に使う。マイクの許可はこのブリッジが要求する。
+     */
+    class VoiceBridge(
+        private val context: Context,
+        private val webView: WebView
+    ) {
+        companion object {
+            const val REQUEST_RECORD_AUDIO = 1001
+            const val ERROR_PERMISSION_DENIED = -1
+            const val ERROR_RECOGNIZER_UNAVAILABLE = -2
+        }
+
+        private var recognizer: SpeechRecognizer? = null
+
+        @JavascriptInterface
+        fun startRecognition() {
+            val activity = context as? Activity ?: return
+            // SpeechRecognizer の生成・開始と権限要求はメインスレッドで行う
+            activity.runOnUiThread {
+                if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    startListening()
+                } else {
+                    activity.requestPermissions(
+                        arrayOf(Manifest.permission.RECORD_AUDIO),
+                        REQUEST_RECORD_AUDIO
+                    )
+                }
+            }
+        }
+
+        /** 権限が許可された状態で認識を開始する。メインスレッドで呼ぶこと。 */
+        fun startListening() {
+            val activity = context as? Activity ?: return
+            if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
+                notifyError(ERROR_RECOGNIZER_UNAVAILABLE)
+                return
+            }
+            // 認識中にもう一度呼ばれた場合は、前の認識を破棄してやり直す
+            destroyRecognizer()
+            val r = SpeechRecognizer.createSpeechRecognizer(activity)
+            recognizer = r
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                override fun onError(error: Int) {
+                    notifyError(error)
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val texts =
+                        results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val text = texts?.firstOrNull().orEmpty()
+                    if (text.isNotEmpty()) {
+                        notifyResult(text)
+                    } else {
+                        notifyError(SpeechRecognizer.ERROR_NO_MATCH)
+                    }
+                }
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            try {
+                r.startListening(intent)
+            } catch (e: Exception) {
+                notifyError(ERROR_RECOGNIZER_UNAVAILABLE)
+            }
+        }
+
+        /** Activity 破棄時に認識を止めてリソースを解放する */
+        fun release() {
+            destroyRecognizer()
+        }
+
+        private fun destroyRecognizer() {
+            try {
+                recognizer?.cancel()
+                recognizer?.destroy()
+            } catch (e: Exception) {
+                // 破棄時の例外は無視する
+            }
+            recognizer = null
+        }
+
+        private fun notifyResult(text: String) {
+            val js = "window.onVoiceResult && window.onVoiceResult(" +
+                JSONObject.quote(text) + ")"
+            evalJs(context, webView, js)
+        }
+
+        fun notifyError(code: Int) {
+            val js = "window.onVoiceError && window.onVoiceError(" + code + ")"
+            evalJs(context, webView, js)
         }
     }
 }

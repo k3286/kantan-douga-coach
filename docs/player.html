@@ -44,6 +44,12 @@ window.addEventListener('message', function (ev) {
   try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null; } catch (e) { return; }
   if (!d) return;
   if (d.event === 'onReady') flushCmds();
+  if (d.event === 'onStateChange' && typeof d.info === 'number') {
+    parent.postMessage(JSON.stringify({ event: 'coachState', state: d.info }), '*');
+  }
+  if (d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number') {
+    parent.postMessage(JSON.stringify({ event: 'coachState', state: d.info.playerState }), '*');
+  }
   if (d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') {
     flushCmds();
     var t = Math.floor(d.info.currentTime);
