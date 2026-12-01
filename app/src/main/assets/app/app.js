@@ -5,7 +5,7 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '12.0';
+const APP_VERSION = '13.0';
 const APP_VERSION_CODE = 3;
 
 let DB = loadDB();
@@ -445,7 +445,7 @@ function renderMoments(g) {
       : (m.label ? esc(m.label) : '');
     return '<div class="moment-row" data-mkey="' + momentKey(m) + '"><span class="tm">' + fmtVideo(m.vsec) + '</span>' +
       '<span class="lb">' + head +
-      (link ? ' <button class="vlink" title="その場面の動画リンクを開く">動画リンク</button>' : '') +
+      (link ? ' <button class="vlink" title="上の動画でその場面を再生">動画リンク</button>' : '') +
       (m.preview ? '<span class="mprev">' + esc(m.preview) + '</span>' : '') +
       '</span>' +
       '<button class="cbtn jump-c">コメント' + (m.cc ? ' ' + m.cc : '') + '</button>' +
@@ -456,7 +456,7 @@ function renderMoments(g) {
     if (!m) continue;
     row.querySelector('.jump').addEventListener('click', () => jumpToVideo(g, m.vsec));
     const vl = row.querySelector('.vlink');
-    if (vl) vl.addEventListener('click', () => { const u = sceneLink(g, m.vsec); if (u) openExternal(u); });
+    if (vl) vl.addEventListener('click', () => jumpToVideo(g, m.vsec));
     row.querySelector('.jump-c').addEventListener('click', () => {
       if (m.eventId) toggleInlineThread(row, 'm:' + momentKey(m), { kind: 'event', gameId: g.id, eventId: m.eventId });
       else toggleInlineThread(row, 'm:' + momentKey(m), { kind: 'scene', gameId: g.id, vsec: m.sceneVsec });
@@ -883,7 +883,7 @@ function init() {
   });
   document.getElementById('btnVideoOpen').addEventListener('click', () => {
     const g = game(); if (!g.video.url) { toast('URLが未保存です'); return; }
-    if (window.AndroidLink) window.AndroidLink.open(g.video.url); else window.open(g.video.url, '_blank');
+    openExternal(g.video.url);
   });
   document.getElementById('btnSceneNow').addEventListener('click', () => {
     const g = game(); if (!g) return;
