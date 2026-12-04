@@ -1,12 +1,11 @@
 'use strict';
 /* かんたん動画コーチ — 動画に指導コメントを入れて、選手と意思疎通するアプリ
    データは localStorage（キー basketball-stats）に保存する。
-   試合データの書き出しファイルには動画URL・コメントも含まれ、
-   取り込めば他の端末でもそのまま使える。 */
+   全データのバックアップ書き出し・取り込みだけが残っている（試合単位の共有は v17 で廃止）。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '16.0';
-const APP_VERSION_CODE = 16;
+const APP_VERSION = '17.0';
+const APP_VERSION_CODE = 17;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -220,7 +219,7 @@ function renderRecord() {
   const court = onCourt(g);
   const chips = document.getElementById('playerChips');
   if (!g.roster.length) {
-    chips.innerHTML = '<div class="note">名簿が未登録です。「設定・共有」タブで選手を登録してください。</div>';
+    chips.innerHTML = '<div class="note">名簿が未登録です。「設定」タブで選手を登録してください。</div>';
   } else {
     chips.innerHTML = g.roster.map(p =>
       '<button class="pchip' + (selPlayer === p.no ? ' on' : '') + '" data-no="' + esc(p.no) + '">' + esc(p.no) +
@@ -485,6 +484,7 @@ function renderVideo() {
   renderMoments(g);
   updateGameCommentCount(g);
 }
+/* チャプター共有は v17 で廃止（ボタン削除）。この関数は dormant として残してある。 */
 function chaptersText(g) {
   const lines = [];
   const scenes = g.comments.filter(c => c.target === 'scene' && !c.parentId).sort((a, b) => (a.vsec || 0) - (b.vsec || 0));
@@ -688,7 +688,7 @@ function postInlineComment() {
   toast('投稿しました');
 }
 
-/* ---------- 設定・共有画面 ---------- */
+/* ---------- 設定画面 ---------- */
 function renderConfig() {
   const g = game(); if (!g) return;
   document.getElementById('cfgDate').value = g.date || '';
@@ -714,7 +714,9 @@ function renderRosterEdit() {
   });
 }
 
-/* ---------- 書き出し・取り込み ---------- */
+/* ---------- 書き出し・取り込み ----------
+   現在UIから届くのはホームのバックアップ書き出し・取り込みだけ。
+   試合単位の exportGame は v17 で共有廃止に伴い dormant（importData はバックアップ復元でも使う）。 */
 function b64encode(str) { return btoa(unescape(encodeURIComponent(str))); }
 function shareOrSaveFile(name, json, share) {
   const b64 = b64encode(json);
@@ -729,7 +731,7 @@ function gameFileName(g) {
   const base = 'coach_' + (g.date || '') + '_' + (g.opponent || 'game');
   return base.replace(/[\\/:*?"<>|\s]+/g, '_') + '.json';
 }
-function exportGame(g, share) {
+function exportGame(g, share) { // dormant（v17〜、呼び出し元なし）
   const payload = { kind: 'kantan-douga-coach-game', ver: 1, exportedAt: new Date().toISOString(), game: g };
   shareOrSaveFile(gameFileName(g), JSON.stringify(payload), share);
 }
@@ -898,12 +900,6 @@ function init() {
     openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) });
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
-  document.getElementById('btnChapters').addEventListener('click', () => {
-    const g = game(); const txt = chaptersText(g);
-    if (!txt) { toast('場面がまだありません'); return; }
-    if (window.AndroidShare) window.AndroidShare.shareText(txt);
-    else if (navigator.clipboard) { navigator.clipboard.writeText(txt); toast('チャプターをコピーしました'); }
-  });
   document.getElementById('btnSceneComment').addEventListener('click', () => {
     const g = game(); const sec = parseTimeStr(document.getElementById('sceneTime').value);
     if (sec == null) { toast('時刻を「12:34」の形で入れてください'); return; }
@@ -917,7 +913,7 @@ function init() {
   /* 選手ページ */
   document.getElementById('btnBackGame').addEventListener('click', () => { showView('view-game'); switchTab('stats'); });
 
-  /* 設定・共有 */
+  /* 設定 */
   document.getElementById('btnCfgSave').addEventListener('click', () => {
     const g = game(); if (!g) return;
     g.date = document.getElementById('cfgDate').value || g.date;
@@ -942,9 +938,6 @@ function init() {
     if (g.roster.length && !confirm('今の名簿を、保存した名簿で置き換えますか？')) return;
     g.roster = DB.rosterLib.map(p => ({ no: p.no, name: p.name || '' })); saveDB(); renderRosterEdit(); toast('名簿を読み込みました');
   });
-  document.getElementById('btnGameShare').addEventListener('click', () => exportGame(game(), true));
-  document.getElementById('btnGameSave').addEventListener('click', () => exportGame(game(), false));
-  document.getElementById('btnGameImport').addEventListener('click', pickImportFile);
   document.getElementById('btnGameDelete').addEventListener('click', () => {
     const g = game(); if (!g) return;
     if (!confirm('この試合のデータをすべて削除します。よろしいですか？')) return;

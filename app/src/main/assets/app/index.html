@@ -29,7 +29,7 @@
       <button id="btnBackupExport" class="btn-sub flex1">全データを書き出す</button>
       <button id="btnBackupImport" class="btn-sub flex1">バックアップを取り込む</button>
     </div>
-    <p class="note">データはこの端末の中に保存されます。大事な試合は書き出して共有・保管してください。</p>
+    <p class="note">データはこの端末の中に保存されます。大事な試合は「全データを書き出す」で保管してください。</p>
   </div>
 </section>
 
@@ -44,7 +44,7 @@
   </header>
   <nav class="tabs" id="gameTabs">
     <button data-tab="video" class="on">動画・コメント</button>
-    <button data-tab="config">設定・共有</button>
+    <button data-tab="config">設定</button>
   </nav>
 
   <!-- 記録 -->
@@ -144,9 +144,6 @@
       <p class="note">動画を止めた位置にコメントを付けるほか、時刻を手で入れて付けることもできます。</p>
       <div id="momentList"></div>
       <div class="row-btns">
-        <button id="btnChapters" class="btn-sub flex1">チャプターを共有（YouTube概要欄用）</button>
-      </div>
-      <div class="row-btns">
         <input id="sceneTime" type="text" placeholder="場面の時刻（例 12:34）" class="flex1">
         <button id="btnSceneComment" class="btn-sub">その場面にコメント</button>
       </div>
@@ -160,7 +157,7 @@
    </div>
   </div>
 
-  <!-- 設定・共有 -->
+  <!-- 設定 -->
   <div id="tab-config" class="tabpanel hidden">
     <div class="panel">
       <h3>試合情報</h3>
@@ -183,17 +180,6 @@
         <button id="btnRosterAdd" class="btn-sub flex1">＋ 選手を追加</button>
         <button id="btnRosterLibLoad" class="btn-sub flex1">保存した名簿を読む</button>
         <button id="btnRosterLibSave" class="btn-sub flex1">この名簿を保存</button>
-      </div>
-    </div>
-    <div class="panel">
-      <h3>共有</h3>
-      <p class="note">この試合のデータ（コメント・動画URL）を1つのファイルにして渡せます。受け取った人は「取り込む」だけで、そのまま見てコメントできます。</p>
-      <div class="row-btns">
-        <button id="btnGameShare" class="btn-main flex1">この試合を共有する</button>
-        <button id="btnGameSave" class="btn-sub flex1">ファイルに保存</button>
-      </div>
-      <div class="row-btns">
-        <button id="btnGameImport" class="btn-sub flex1">試合データを取り込む</button>
       </div>
     </div>
     <div class="panel danger">
