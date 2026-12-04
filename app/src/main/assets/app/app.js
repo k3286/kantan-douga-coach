@@ -5,8 +5,8 @@
    取り込めば他の端末でもそのまま使える。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '15.0';
-const APP_VERSION_CODE = 3;
+const APP_VERSION = '16.0';
+const APP_VERSION_CODE = 16;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -270,7 +270,7 @@ function addEvent(partial) {
 /* ---------- スタッツ画面 ---------- */
 function statCardHtml(g, p) {
   const st = playerStats(g, p.no);
-  return '<button class="pcard" data-player="' + esc(p.no) + '">' +
+  return '<div class="pcard" data-player="' + esc(p.no) + '">' +
     '<div class="head"><div class="no">' + esc(p.no) + '番 <small>' + esc(p.name || '') + '</small></div>' +
     '<div class="pts">得点 <b>' + st.pts + '</b></div></div>' +
     '<div class="grid">' +
@@ -279,7 +279,7 @@ function statCardHtml(g, p) {
     '<div class="cell"><div class="k">スティール</div><div class="v">' + st.stl + '</div></div>' +
     '<div class="cell"><div class="k">ファウル</div><div class="v">' + st.pf + '</div></div></div>' +
     '<div class="shots">シュート内訳　2P <b>' + st.m2 + '/' + st.a2 + '</b>　3P <b>' + st.m3 + '/' + st.a3 + '</b>　FT <b>' + st.mft + '/' + st.aft + '</b></div>' +
-    '</button>';
+    '</div>';
 }
 function renderStats() {
   const g = game(); if (!g) return;
@@ -292,10 +292,8 @@ function renderStats() {
     '<div class="tt"><div class="k">ファウル</div><div class="v">' + pf + '</div></div>';
   const wrap = document.getElementById('playerStats');
   wrap.innerHTML = g.roster.length ? g.roster.map(p => statCardHtml(g, p)).join('') : '<div class="empty">名簿が未登録です。</div>';
-  for (const b of wrap.querySelectorAll('[data-player]')) b.addEventListener('click', () => {
-    const p = g.roster.find(x => x.no === b.dataset.player);
-    if (p) openPlayer(p.no, p.name || '', g.id);
-  });
+  /* 選手ページ（view-player）への導線は当面外してある。openPlayer / renderPlayer は
+     復活できるよう残してあるが、ここからは呼ばない。 */
 }
 
 /* ---------- 選手ページ ---------- */
@@ -815,7 +813,7 @@ function init() {
   document.getElementById('btnNewGame').addEventListener('click', () => {
     const g = newGame();
     openGame(g.id); switchTab('config');
-    toast('試合を作りました。まず試合情報と名簿を入れてください');
+    toast('試合を作りました。まず試合情報を入れてください');
   });
   document.getElementById('btnSample').addEventListener('click', () => {
     const g = makeSample(); renderHome(); openGame(g.id);

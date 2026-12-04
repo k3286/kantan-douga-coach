@@ -110,12 +110,11 @@
     </div>
   </div>
 
-  <!-- 分析 -->
+  <!-- 分析（当面非表示：タブの入口なし。選手ページへの導線も外してある） -->
   <div id="tab-stats" class="tabpanel hidden">
     <p class="note">数字は、試合のあとで振り返るための分析です。</p>
     <div id="teamTotals" class="team-totals"></div>
     <div id="playerStats"></div>
-    <p class="note">選手をタップすると、その選手の通算記録（選手ページ）が開きます。</p>
   </div>
 
   <!-- 動画・コメント -->
@@ -170,12 +169,14 @@
       <label class="fld">自チーム<input id="cfgOwn" type="text"></label>
       <label class="fld">相手チーム<input id="cfgOpp" type="text"></label>
       <label class="fld">会場<input id="cfgVenue" type="text"></label>
-      <label class="fld">1クォーターの長さ
+      <!-- クォーターの長さは記録タブ専用なので当面非表示（データと処理は残してある） -->
+      <label class="fld hidden">1クォーターの長さ
         <select id="cfgQLen"><option value="5">5分</option><option value="6">6分</option><option value="8">8分</option><option value="10">10分</option></select>
       </label>
       <button id="btnCfgSave" class="btn-main">保存する</button>
     </div>
-    <div class="panel">
+    <!-- 名簿は記録・分析専用なので当面非表示（データと処理は残してある） -->
+    <div class="panel hidden">
       <h3>名簿（自チーム）</h3>
       <div id="rosterEdit"></div>
       <div class="row-btns">
@@ -186,7 +187,7 @@
     </div>
     <div class="panel">
       <h3>共有</h3>
-      <p class="note">この試合のデータ（スタッツ・コメント・動画URL）を1つのファイルにして渡せます。受け取った人は「取り込む」だけで、そのまま見てコメントできます。</p>
+      <p class="note">この試合のデータ（コメント・動画URL）を1つのファイルにして渡せます。受け取った人は「取り込む」だけで、そのまま見てコメントできます。</p>
       <div class="row-btns">
         <button id="btnGameShare" class="btn-main flex1">この試合を共有する</button>
         <button id="btnGameSave" class="btn-sub flex1">ファイルに保存</button>
@@ -201,7 +202,7 @@
   </div>
 </section>
 
-<!-- ===== 選手ページ ===== -->
+<!-- ===== 選手ページ（当面非表示：入口の導線はすべて外してある。コードとデータは残してある） ===== -->
 <section id="view-player" class="view hidden">
   <header class="appbar row">
     <button id="btnBackGame" class="btn-back">‹ 戻る</button>
