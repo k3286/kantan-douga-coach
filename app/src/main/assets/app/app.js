@@ -4,8 +4,8 @@
    全データのバックアップ書き出し・取り込みだけが残っている（試合単位の共有は v17 で廃止）。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '17.0';
-const APP_VERSION_CODE = 17;
+const APP_VERSION = '18.0';
+const APP_VERSION_CODE = 18;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -43,14 +43,6 @@ function fmtVideo(sec) {
   sec = Math.max(0, Math.round(sec));
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return (h > 0 ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
-}
-function parseTimeStr(str) {
-  const p = String(str || '').trim().split(':').map(x => parseInt(x, 10));
-  if (p.some(isNaN)) return null;
-  if (p.length === 2) return p[0] * 60 + p[1];
-  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
-  if (p.length === 1) return p[0];
-  return null;
 }
 function fmtDate(dstr) {
   if (!dstr) return '';
@@ -447,7 +439,7 @@ function renderMoments(g) {
       '</span>' +
       '<button class="cbtn jump-c">コメント' + (m.cc ? ' ' + m.cc : '') + '</button>' +
       '<button class="jump">▶</button></div>';
-  }).join('') : '<div class="note">まだ場面がありません。動画を見ながら、下の「その場面にコメント」で時刻を入れると、ここへ並びます。</div>';
+  }).join('') : '<div class="note">まだ場面がありません。動画を再生して「止めて、コメント」を押すと、ここへ並びます。</div>';
   for (const row of ml.querySelectorAll('[data-mkey]')) {
     const m = moments.find(x => momentKey(x) === row.dataset.mkey);
     if (!m) continue;
@@ -472,24 +464,12 @@ function refreshEvButtons(g, eventId) {
     b.textContent = 'コメント' + (cnt ? ' ' + cnt : '');
   }
 }
-function updateGameCommentCount(g) {
-  const gc = commentsFor(g, c => c.target === 'game').length;
-  document.getElementById('gameCommentCount').textContent = gc ? 'コメント ' + gc + ' 件あります' : 'まだコメントはありません';
-}
 function renderVideo() {
   const g = game(); if (!g) return;
   closeThreadIfInside(document.getElementById('tab-video'));
   document.getElementById('videoUrl').value = g.video.url || '';
   setupPlayer(g);
   renderMoments(g);
-  updateGameCommentCount(g);
-}
-/* チャプター共有は v17 で廃止（ボタン削除）。この関数は dormant として残してある。 */
-function chaptersText(g) {
-  const lines = [];
-  const scenes = g.comments.filter(c => c.target === 'scene' && !c.parentId).sort((a, b) => (a.vsec || 0) - (b.vsec || 0));
-  for (const c of scenes) lines.push(fmtVideo(c.vsec || 0) + ' ' + (sceneTitle(g, c.vsec) || (c.stamp ? stampLabel(c.stamp) : (c.text || '場面').slice(0, 24))));
-  return lines.join('\n');
 }
 
 /* ---------- スレッド（その場で開く） ---------- */
@@ -684,7 +664,6 @@ function postInlineComment() {
     refreshEvButtons(g, inlineCtx.eventId);
     refreshMomentButton(g, 'e' + inlineCtx.eventId);
   }
-  if (inlineCtx.kind === 'game') updateGameCommentCount(g);
   toast('投稿しました');
 }
 
@@ -896,18 +875,9 @@ function init() {
     }
     ytCommand('pauseVideo');
     ytState = 2; renderSceneBtn();
-    if (ytTime == null) { toast('止めた位置が取れませんでした。下の欄に時刻を入れてください'); return; }
+    if (ytTime == null) { toast('止めた位置が取れませんでした。もう一度お試しください'); return; }
     openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) });
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });
-  });
-  document.getElementById('btnSceneComment').addEventListener('click', () => {
-    const g = game(); const sec = parseTimeStr(document.getElementById('sceneTime').value);
-    if (sec == null) { toast('時刻を「12:34」の形で入れてください'); return; }
-    openInlineThread(document.getElementById('scenePanel'), 'v:scenePanel', { kind: 'scene', gameId: g.id, vsec: sec });
-    inlinePanel.querySelector('.itext').focus({ preventScroll: true });
-  });
-  document.getElementById('btnGameThread').addEventListener('click', () => {
-    const g = game(); toggleInlineThread(document.getElementById('gameCommentPanel'), 'v:gameCommentPanel', { kind: 'game', gameId: g.id });
   });
 
   /* 選手ページ */
