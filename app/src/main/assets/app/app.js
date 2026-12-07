@@ -4,8 +4,8 @@
    全データのバックアップ書き出し・取り込みだけが残っている（試合単位の共有は v17 で廃止）。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '18.0';
-const APP_VERSION_CODE = 18;
+const APP_VERSION = '19.0';
+const APP_VERSION_CODE = 19;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
