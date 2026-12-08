@@ -16,7 +16,6 @@
   </header>
   <div class="home-actions">
     <button id="btnNewGame" class="btn-main">＋ 新しい試合</button>
-    <button id="btnSample" class="btn-sub">サンプル試合を作る</button>
   </div>
   <div id="gameList" class="game-list"></div>
   <div class="home-foot">
@@ -144,6 +143,22 @@
       <p class="note">動画を止めた位置に付けたコメントが、ここに並びます。</p>
       <div id="momentList"></div>
     </div>
+    <div class="panel" id="sharePanel">
+      <h3>コメントを共有</h3>
+      <p class="note">コメント入りのリンクを作って、LINEなどで送れます。受け取った人はアプリで開いて、コメント一覧から場面へ飛べます。QRコードでも渡せます。</p>
+      <div class="row-btns">
+        <button id="btnShareLink" class="btn-main flex1">リンクを共有</button>
+        <button id="btnShareQr" class="btn-sub flex1">QRコードを表示</button>
+      </div>
+      <div id="shareResult" class="share-result hidden">
+        <textarea id="shareUrl" readonly rows="3"></textarea>
+        <div class="row-btns">
+          <button id="btnShareCopy" class="btn-sub flex1">リンクをコピー</button>
+        </div>
+        <div id="shareQrBox" class="share-qr hidden"></div>
+        <p class="note" id="shareNote"></p>
+      </div>
+    </div>
     </div>
    </div>
   </div>
@@ -191,6 +206,7 @@
 <input type="file" id="filePicker" accept=".json,application/json,*/*" class="hidden">
 <div id="toast" class="toast hidden"></div>
 
+<script src="qr.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

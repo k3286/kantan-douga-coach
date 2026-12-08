@@ -21,9 +21,8 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .note { font-size:12px; color:#8a887e; line-height:1.5; margin-top:8px; }
 
 /* home */
-.home-actions { display:flex; gap:8px; padding:14px; }
-.home-actions .btn-main { flex:1.4; }
-.home-actions .btn-sub { flex:1; }
+.home-actions { display:flex; padding:14px; }
+.home-actions .btn-main { flex:1; }
 .game-list { padding:0 14px; display:flex; flex-direction:column; gap:9px; }
 .game-card { background:#fff; border:1.5px solid #e0ddd3; border-radius:14px; padding:12px 14px; text-align:left; width:100%; }
 .game-card .gt { font-size:16px; font-weight:800; }
@@ -189,3 +188,10 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .reply-note button { background:none; border:none; color:#b3261e; font-weight:800; font-size:12px; }
 
 .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#26273a; color:#fff; font-size:14px; font-weight:700; padding:10px 18px; border-radius:999px; z-index:50; box-shadow:0 4px 16px rgba(0,0,0,.3); max-width:88vw; text-align:center; }
+
+/* 共有（リンク・QRコード） */
+.share-result { margin-top:10px; }
+.share-result textarea { width:100%; font-size:12px; padding:9px 11px; border:1.5px solid #cfccc2; border-radius:10px; background:#fbfaf7; color:#3c3d4a; resize:none; word-break:break-all; }
+.share-qr { margin-top:12px; text-align:center; }
+.share-qr svg { width:min(78vw, 320px); height:auto; background:#fff; border:1.5px solid #e0ddd3; border-radius:12px; padding:8px; }
+.share-qr .qr-note { font-size:12px; color:#8a887e; margin-top:6px; }

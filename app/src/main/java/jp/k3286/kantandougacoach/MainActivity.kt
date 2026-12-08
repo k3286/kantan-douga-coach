@@ -41,6 +41,8 @@ class MainActivity : Activity() {
     private var saveBridge: SaveBridge? = null
     private var backupBridge: BackupBridge? = null
     private var voiceBridge: VoiceBridge? = null
+    private var pageLoaded = false
+    private var pendingShareData: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +66,12 @@ class MainActivity : Activity() {
             }
             rootView.requestApplyInsets()
         }
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pageLoaded = true
+                deliverShareData()
+            }
+        }
         // JavaScript の confirm()/alert() を Android のダイアログで表示する。
         // これが無いと WebView では confirm() が常に false を返してしまう。
         webView.webChromeClient = object : WebChromeClient() {
@@ -115,6 +122,30 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(vb, "AndroidVoice")
 
         webView.loadUrl("file:///android_asset/app/index.html")
+        handleShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** コメント共有リンク（kantandougacoach://share?d=...）で開かれたとき、データをJSへ渡す */
+    private fun handleShareIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "kantandougacoach" || data.host != "share") return
+        val d = data.getQueryParameter("d") ?: return
+        if (d.isEmpty()) return
+        pendingShareData = d
+        if (pageLoaded) deliverShareData()
+    }
+
+    private fun deliverShareData() {
+        val d = pendingShareData ?: return
+        pendingShareData = null
+        val js = "window.onShareData && window.onShareData(" + JSONObject.quote(d) + ")"
+        webView.evaluateJavascript(js, null)
     }
 
     override fun onRequestPermissionsResult(

@@ -1,11 +1,12 @@
 'use strict';
 /* かんたん動画コーチ — 動画に指導コメントを入れて、選手と意思疎通するアプリ
    データは localStorage（キー basketball-stats）に保存する。
-   全データのバックアップ書き出し・取り込みだけが残っている（試合単位の共有は v17 で廃止）。 */
+   全データのバックアップ書き出し・取り込みと、コメントのリンク/QR共有がある。
+   共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '19.0';
-const APP_VERSION_CODE = 19;
+const APP_VERSION = '22.0';
+const APP_VERSION_CODE = 22;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -155,7 +156,7 @@ function renderHome() {
   const list = document.getElementById('gameList');
   const games = [...DB.games].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
   if (!games.length) {
-    list.innerHTML = '<div class="empty">まだ試合がありません。<br>「新しい試合」から作ってください。<br>試しに使ってみたいときは「サンプル試合」が便利です。</div>';
+    list.innerHTML = '<div class="empty">まだ試合がありません。<br>「新しい試合」から作ってください。</div>';
     return;
   }
   list.innerHTML = games.map(g => {
@@ -173,7 +174,7 @@ function renderHome() {
   }).join('');
   for (const b of list.querySelectorAll('[data-open]')) b.addEventListener('click', () => openGame(b.dataset.open));
 }
-function newGame(seed) {
+function newGame() {
   const today = new Date();
   const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
   const g = {
@@ -183,7 +184,6 @@ function newGame(seed) {
     clock: { q: 1, remain: 360, running: false, stamp: 0 },
     finished: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
   };
-  if (seed) Object.assign(g, seed);
   DB.games.push(g); saveDB();
   return g;
 }
@@ -468,6 +468,11 @@ function renderVideo() {
   const g = game(); if (!g) return;
   closeThreadIfInside(document.getElementById('tab-video'));
   document.getElementById('videoUrl').value = g.video.url || '';
+  // 前の試合の共有リンク・QRが残らないようにする
+  document.getElementById('shareResult').classList.add('hidden');
+  document.getElementById('shareQrBox').classList.add('hidden');
+  document.getElementById('shareQrBox').innerHTML = '';
+  document.getElementById('shareNote').textContent = '';
   setupPlayer(g);
   renderMoments(g);
 }
@@ -693,9 +698,227 @@ function renderRosterEdit() {
   });
 }
 
+/* ---------- コメントの共有（リンク・QRコード） ----------
+   試合データ（動画ID・場面タイトル・コメント）を小さく整えて圧縮し、
+   https://k3286.github.io/kantan-douga-coach/share.html#d=... の形にする。
+   受け取った側は share.html からアプリを開き、onShareData で取り込む。
+   QRコードは同じURLを qr.js（MITライセンス）で描く。入りきらない量では
+   QRを出さず、リンク共有を案内する。 */
+const SHARE_BASE_URL = 'https://k3286.github.io/kantan-douga-coach/share.html#d=';
+const SHARE_STAMPS = [null, 'nice', 'important', 'fix'];
+const SHARE_TYPES = ['shot2', 'shot3', 'ft', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'sub'];
+let shareCache = null; // {key, url}
+
+function shareHash(str) {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(36) + h2.toString(36);
+}
+function shareGameKey(g) {
+  return 'sh' + shareHash([ytId(g.video.url) || '', g.date || '', g.title || '', g.ownTeam || '', g.opponent || ''].join('|'));
+}
+function buildSharePayload(g) {
+  const authors = [];
+  const authorIdx = (name) => {
+    const n = name || 'コーチ';
+    let i = authors.indexOf(n);
+    if (i < 0) { authors.push(n); i = authors.length - 1; }
+    return i;
+  };
+  // 場面として並ぶ記録と、コメントの付いた記録だけを運ぶ
+  const commentedEv = new Set(g.comments.filter(c => c.target === 'event').map(c => c.eventId));
+  const evs = g.events.filter(e => e.vsec != null || commentedEv.has(e.id));
+  const evIdx = new Map(evs.map((e, i) => [e.id, i]));
+  const sorted = [...g.comments].sort((a, b) => a.ts - b.ts);
+  const cmIdx = new Map(sorted.map((c, i) => [c.id, i]));
+  const comments = sorted.map(c => {
+    let target = 3, ref = null;
+    if (c.target === 'scene') { target = 0; ref = c.vsec; }
+    else if (c.target === 'event') { target = 1; ref = evIdx.has(c.eventId) ? evIdx.get(c.eventId) : -1; }
+    else if (c.target === 'player') { target = 2; ref = c.no; }
+    return [target, ref, authorIdx(c.author), c.text || '',
+      Math.max(0, SHARE_STAMPS.indexOf(c.stamp || null)),
+      c.parentId && cmIdx.has(c.parentId) ? cmIdx.get(c.parentId) : -1,
+      Math.floor((c.ts || Date.now()) / 1000)];
+  });
+  return {
+    v: 1,
+    g: [g.date || '', g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
+      ytId(g.video.url) || '', g.sceneTitles || {}, g.finished ? 1 : 0],
+    a: authors,
+    e: evs.map(e => [e.vsec, e.q, Math.max(0, SHARE_TYPES.indexOf(e.type)), e.no || null,
+      e.made ? 1 : 0, e.team === 'opp' ? 1 : 0, e.remain, e.dir || null]),
+    c: comments,
+    u: Math.floor(Date.parse(g.updatedAt || '') / 1000) || Math.floor(Date.now() / 1000)
+  };
+}
+function payloadToGame(p) {
+  if (!p || p.v !== 1 || !Array.isArray(p.g)) throw new Error('bad payload');
+  const [date, title, ownTeam, opponent, venue, vid, sceneTitles, finished] = p.g;
+  const base = { date, title, ownTeam, opponent };
+  const gid = 'sh' + shareHash([vid || '', date || '', title || '', ownTeam || '', opponent || ''].join('|'));
+  const events = (p.e || []).map((e, i) => ({
+    id: 'se' + shareHash(gid + '|' + i + '|' + e.join('|')),
+    seq: i + 1, q: e[1] || 1, remain: e[6] || 0, vsec: e[0],
+    team: e[5] ? 'opp' : 'own', no: e[3], type: SHARE_TYPES[e[2]] || 'shot2',
+    made: !!e[4], dir: e[7] || null
+  }));
+  const comments = (p.c || []).map((c, i) => {
+    const target = ['scene', 'event', 'player', 'game'][c[0]] || 'game';
+    return {
+      id: 'sc' + shareHash(gid + '|' + i + '|' + c.join('|')),
+      parentId: null, // 下で付け替える
+      author: (p.a || [])[c[2]] || 'コーチ',
+      text: c[3] || '', stamp: SHARE_STAMPS[c[4]] || null,
+      ts: (c[6] || 0) * 1000 || Date.now(),
+      target,
+      eventId: target === 'event' && events[c[1]] ? events[c[1]].id : null,
+      no: target === 'player' ? c[1] : null,
+      vsec: target === 'scene' ? c[1] : null,
+      _parentIdx: c[5]
+    };
+  });
+  for (const c of comments) {
+    if (c._parentIdx >= 0 && comments[c._parentIdx]) c.parentId = comments[c._parentIdx].id;
+    delete c._parentIdx;
+  }
+  const iso = new Date((p.u || Math.floor(Date.now() / 1000)) * 1000).toISOString();
+  return Object.assign(base, {
+    id: gid, venue: venue || '', qLen: 6, roster: [], events, comments,
+    video: { url: vid ? 'https://www.youtube.com/watch?v=' + vid : '' },
+    sceneTitles: sceneTitles || {},
+    clock: { q: 1, remain: 360, running: false, stamp: 0 },
+    finished: !!finished, createdAt: iso, updatedAt: iso
+  });
+}
+function bytesToB64url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlToBytes(s) {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+async function deflateBytes(bytes) {
+  const cs = new CompressionStream('deflate-raw');
+  const stream = new Blob([bytes]).stream().pipeThrough(cs);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function inflateBytes(bytes) {
+  const ds = new DecompressionStream('deflate-raw');
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function encodeShareData(g) {
+  const json = JSON.stringify(buildSharePayload(g));
+  const raw = new TextEncoder().encode(json);
+  try {
+    if (typeof CompressionStream !== 'undefined') {
+      return '1' + bytesToB64url(await deflateBytes(raw));
+    }
+  } catch (e) { /* 圧縮できない環境では無圧縮で運ぶ */ }
+  return '0' + bytesToB64url(raw);
+}
+async function decodeShareData(data) {
+  const flag = data.charAt(0);
+  const bytes = b64urlToBytes(data.slice(1));
+  const raw = flag === '1' ? await inflateBytes(bytes) : bytes;
+  return payloadToGame(JSON.parse(new TextDecoder().decode(raw)));
+}
+async function buildShareUrl(g) {
+  const key = g.id + '|' + g.updatedAt + '|' + g.comments.length;
+  if (shareCache && shareCache.key === key) return shareCache.url;
+  const url = SHARE_BASE_URL + await encodeShareData(g);
+  shareCache = { key, url };
+  return url;
+}
+function makeQrSvg(url) {
+  // 入りきらない場合は例外になる（呼び出し側で案内文を出す）
+  const qr = qrcode(0, 'M');
+  qr.addData(url, 'Byte');
+  qr.make();
+  return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true, alt: '共有QRコード' });
+}
+async function prepareShare(g) {
+  const url = await buildShareUrl(g);
+  const box = document.getElementById('shareResult');
+  document.getElementById('shareUrl').value = url;
+  box.classList.remove('hidden');
+  return url;
+}
+function shareTextOf(g, url) {
+  const head = (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手') +
+    (g.title ? '（' + g.title + '）' : '');
+  return head + ' の動画コメントです。\nアプリで開くと、コメント一覧から場面へ飛べます。\n' + url;
+}
+async function shareLink() {
+  const g = game(); if (!g) return;
+  if (!g.comments.length) { toast('先にコメントを付けてください'); return; }
+  const url = await prepareShare(g);
+  const text = shareTextOf(g, url);
+  if (window.AndroidShare && window.AndroidShare.shareText) { window.AndroidShare.shareText(text); return; }
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { /* キャンセル時はコピー案内へ */ } }
+  toast('リンクを作りました。下の欄からコピーしてください');
+}
+async function showShareQr() {
+  const g = game(); if (!g) return;
+  if (!g.comments.length) { toast('先にコメントを付けてください'); return; }
+  const url = await prepareShare(g);
+  const qrBox = document.getElementById('shareQrBox');
+  const note = document.getElementById('shareNote');
+  try {
+    qrBox.innerHTML = makeQrSvg(url) +
+      '<div class="qr-note">カメラで読み取ると、コメント入りの試合が開きます（コメント' + g.comments.length + '件）</div>';
+    qrBox.classList.remove('hidden');
+    note.textContent = '';
+  } catch (e) {
+    qrBox.classList.add('hidden');
+    qrBox.innerHTML = '';
+    note.textContent = 'コメントが多いため、QRコードには入りきりませんでした（コメント' + g.comments.length +
+      '件）。上のリンクをLINEなどで送ってください。';
+    toast('QRコードには入りきりませんでした');
+  }
+}
+async function copyShareLink() {
+  const g = game(); if (!g) return;
+  const url = await prepareShare(g);
+  const ta = document.getElementById('shareUrl');
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('リンクをコピーしました');
+  } catch (e) {
+    ta.focus(); ta.select();
+    toast('リンクを選択しました。コピーしてください');
+  }
+}
+/* 共有リンクからアプリが開かれたときに呼ばれる（MainActivity / share.html 経由）。
+   同じ動画の試合が既にあれば、importData がその試合へマージし、
+   マージ先（既存試合）のIDを返すので、そちらを開く。 */
+window.onShareData = async function (data) {
+  try {
+    const inc = await decodeShareData(String(data || ''));
+    const targetId = importData(JSON.stringify({ kind: 'kantan-douga-coach-game', ver: 1, game: inc }));
+    if (targetId) openGame(targetId);
+  } catch (e) {
+    toast('共有リンクを読み取れませんでした');
+  }
+};
+window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg };
+
 /* ---------- 書き出し・取り込み ----------
-   現在UIから届くのはホームのバックアップ書き出し・取り込みだけ。
-   試合単位の exportGame は v17 で共有廃止に伴い dormant（importData はバックアップ復元でも使う）。 */
+   現在UIから届くのはホームのバックアップ書き出し・取り込みと、
+   コメントのリンク/QR共有（上の節）。試合単位の exportGame は
+   v17 で共有廃止に伴い dormant（importData は共有取り込みとバックアップ復元で使う）。 */
 function b64encode(str) { return btoa(unescape(encodeURIComponent(str))); }
 function shareOrSaveFile(name, json, share) {
   const b64 = b64encode(json);
@@ -714,29 +937,98 @@ function exportGame(g, share) { // dormant（v17〜、呼び出し元なし）
   const payload = { kind: 'kantan-douga-coach-game', ver: 1, exportedAt: new Date().toISOString(), game: g };
   shareOrSaveFile(gameFileName(g), JSON.stringify(payload), share);
 }
+/* 取り込み先の試合を探す。同じ試合IDがあればそれを、無ければ
+   同じ動画（同じ動画ID）の試合があればその試合をマージ先にする
+   （複数あるときは更新が新しいもの）。どちらも無ければ null。 */
+function findImportTarget(inc) {
+  const byId = DB.games.find(g => g.id === inc.id);
+  if (byId) return { game: byId, sameId: true };
+  const vid = ytId(inc.video && inc.video.url);
+  if (!vid) return null;
+  const sameVideo = DB.games.filter(g => ytId(g.video && g.video.url) === vid);
+  if (!sameVideo.length) return null;
+  sameVideo.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  return { game: sameVideo[0], sameId: false };
+}
+function eventSig(e) {
+  return [e.vsec, e.q, e.type, e.no || '', e.team, e.made ? 1 : 0, e.remain].join('|');
+}
+function commentSig(c, evSigOf) {
+  const ref = c.target === 'scene' ? 's' + c.vsec
+    : c.target === 'event' ? 'e' + (evSigOf(c.eventId) || c.eventId || '')
+    : c.target === 'player' ? 'p' + c.no : 'g';
+  return [ref, c.author || '', c.text || '', c.stamp || '', c.ts || 0].join('|');
+}
+/* inc の記録とコメントを ex へマージする。同じ記録・同じコメントは
+   IDだけでなく内容でも見分けて増やさない。追加したコメント数を返す。 */
+function mergeGameInto(ex, inc, sameId) {
+  ex.events = ex.events || []; ex.comments = ex.comments || [];
+  // 記録：既存の同じ記録へ寄せる対応表を作り、無いものだけ足す
+  const evMap = new Map(); // incの記録ID -> マージ後の記録ID
+  const exEvById = new Map(ex.events.map(e => [e.id, e]));
+  const exEvBySig = new Map(ex.events.map(e => [eventSig(e), e]));
+  let nextSeq = ex.events.length ? Math.max(...ex.events.map(e => e.seq || 0)) + 1 : 1;
+  for (const e of inc.events || []) {
+    const hit = exEvById.get(e.id) || exEvBySig.get(eventSig(e));
+    if (hit) { evMap.set(e.id, hit.id); continue; }
+    const copy = Object.assign({}, e, { seq: sameId ? e.seq : nextSeq++ });
+    ex.events.push(copy);
+    exEvById.set(copy.id, copy); exEvBySig.set(eventSig(copy), copy);
+    evMap.set(e.id, copy.id);
+  }
+  ex.events.sort((a, b) => a.seq - b.seq);
+  // コメント：重複は増やさず、記録への参照と返信の親を付け替える
+  const exEvSig = new Map(ex.events.map(e => [e.id, eventSig(e)]));
+  const incEvSig = new Map((inc.events || []).map(e => [e.id, eventSig(e)]));
+  const exCmById = new Map(ex.comments.map(c => [c.id, c]));
+  const exCmBySig = new Map(ex.comments.map(c => [commentSig(c, id => exEvSig.get(id)), c]));
+  const cmMap = new Map(); // incのコメントID -> マージ後のコメントID
+  const addedComments = [];
+  for (const c of inc.comments || []) {
+    const hit = exCmById.get(c.id) || exCmBySig.get(commentSig(c, id => incEvSig.get(id)));
+    if (hit) { cmMap.set(c.id, hit.id); continue; }
+    const copy = Object.assign({}, c, {
+      eventId: c.eventId ? (evMap.get(c.eventId) || null) : null
+    });
+    ex.comments.push(copy); addedComments.push(copy);
+    exCmById.set(copy.id, copy);
+    exCmBySig.set(commentSig(copy, id => exEvSig.get(id)), copy);
+    cmMap.set(c.id, copy.id);
+  }
+  for (const c of addedComments) {
+    if (c.parentId) c.parentId = cmMap.get(c.parentId) || null;
+  }
+  // 試合情報：同じ試合の再取り込みで新しい版なら上書き。
+  // 同じ動画の別試合へのマージでは、既存の情報を消さず空欄だけ埋める。
+  if (sameId && (inc.updatedAt || '') > (ex.updatedAt || '')) {
+    for (const k of ['date', 'title', 'ownTeam', 'opponent', 'venue', 'qLen', 'roster', 'video', 'sceneTitles', 'finished']) if (inc[k] !== undefined) ex[k] = inc[k];
+  } else if (!sameId) {
+    for (const k of ['date', 'title', 'ownTeam', 'opponent', 'venue']) if (!ex[k] && inc[k]) ex[k] = inc[k];
+    if ((!ex.roster || !ex.roster.length) && inc.roster && inc.roster.length) ex.roster = inc.roster;
+    ex.sceneTitles = Object.assign({}, inc.sceneTitles || {}, ex.sceneTitles || {});
+  }
+  if ((inc.updatedAt || '') > (ex.updatedAt || '')) ex.updatedAt = inc.updatedAt;
+  return addedComments.length;
+}
 function importData(text) {
   let obj;
-  try { obj = JSON.parse(text); } catch (e) { toast('ファイルを読み取れませんでした'); return; }
+  try { obj = JSON.parse(text); } catch (e) { toast('ファイルを読み取れませんでした'); return null; }
   if (obj && (obj.kind === 'kantan-douga-coach-game' || obj.kind === 'kantan-stats-game') && obj.game) {
     const inc = obj.game;
-    const ex = DB.games.find(g => g.id === inc.id);
-    if (ex) {
-      const evIds = new Set(ex.events.map(e => e.id));
-      for (const e of inc.events) if (!evIds.has(e.id)) ex.events.push(e);
-      ex.events.sort((a, b) => a.seq - b.seq);
-      const cmIds = new Set(ex.comments.map(c => c.id));
-      let added = 0;
-      for (const c of inc.comments) if (!cmIds.has(c.id)) { ex.comments.push(c); added++; }
-      if ((inc.updatedAt || '') > (ex.updatedAt || '')) {
-        for (const k of ['date', 'title', 'ownTeam', 'opponent', 'venue', 'qLen', 'roster', 'video', 'sceneTitles', 'finished']) if (inc[k] !== undefined) ex[k] = inc[k];
-        ex.updatedAt = inc.updatedAt;
-      }
-      saveDB(); toast('取り込みました（新しいコメント ' + added + ' 件）');
+    const target = findImportTarget(inc);
+    let targetId;
+    if (target) {
+      const added = mergeGameInto(target.game, inc, target.sameId);
+      targetId = target.game.id;
+      saveDB();
+      toast(target.sameId
+        ? '取り込みました（新しいコメント ' + added + ' 件）'
+        : '同じ動画の試合にコメントをまとめました（新しいコメント ' + added + ' 件）');
     } else {
-      DB.games.push(inc); saveDB(); toast('試合を取り込みました');
+      DB.games.push(inc); targetId = inc.id; saveDB(); toast('試合を取り込みました');
     }
     if (curGameId) { renderGameHead(); switchTab(curTab); } else renderHome();
-    return;
+    return targetId;
   }
   if (obj && (obj.kind === 'kantan-douga-coach-backup' || obj.kind === 'kantan-stats-backup') && obj.db && obj.db.games) {
     if (!confirm('全データをバックアップの内容で置き換えます。よろしいですか？')) return;
@@ -753,41 +1045,6 @@ function pickImportFile() {
   document.getElementById('filePicker').click();
 }
 
-/* ---------- サンプル試合 ---------- */
-function makeSample() {
-  const roster = ['4', '5', '6', '7', '9', '11', '13', '15'].map(no => ({ no, name: '' }));
-  const g = newGame({
-    date: '2026-11-29', title: '練習試合', ownTeam: 'さくら', opponent: 'ひまわり', venue: 'みどり体育館',
-    roster, video: { url: '' }, sceneTitles: { '845': '速攻の場面', '1300': '戻りの場面' }
-  });
-  const evs = [
-    ['shot2', '4', 1, 1, 352], ['shot3', '7', 0, 1, 330], ['shot2', '7', 1, 1, 300],
-    ['reb', '4', null, 1, 296], ['shot2', '9', 1, 1, 250], ['pf', '11', null, 1, 230],
-    ['shot3', '9', 1, 2, 340], ['ast', '7', null, 2, 338], ['shot2', '11', 1, 2, 290],
-    ['stl', '9', null, 2, 260], ['shot2', '9', 1, 2, 255], ['ft', '4', 1, 2, 200],
-    ['shot2', '7', 1, 3, 330], ['shot3', '7', 1, 3, 312], ['reb', '15', null, 3, 300],
-    ['shot2', '15', 0, 3, 280], ['shot2', '4', 1, 3, 240]
-  ];
-  evs.forEach((a, i) => {
-    g.events.push({ id: uid() + i, seq: i + 1, q: a[3], remain: a[4], vsec: null, team: 'own', no: a[1], type: a[0], made: a[2] === 1, dir: null });
-  });
-  const opp = [[1, 'shot2', 340], [1, 'shot3', 280], [2, 'shot2', 320], [2, 'shot2', 240], [3, 'shot2', 300], [3, 'ft', 210]];
-  opp.forEach((a, i) => {
-    g.events.push({ id: uid() + 'o' + i, seq: 100 + i, q: a[0], remain: a[2], vsec: null, team: 'opp', no: null, type: a[1], made: true, dir: null });
-  });
-  g.events.sort((a, b) => a.seq - b.seq);
-  const e7 = g.events.find(e => e.no === '7' && e.type === 'shot3' && e.made);
-  const cNiceId = uid() + 'c1';
-  g.comments.push({ id: cNiceId, parentId: null, author: '監督', text: 'いいシュートフォーム！次も同じタイミングで狙おう', stamp: 'nice', ts: Date.now() - 3600000, target: 'event', eventId: e7.id, no: null, vsec: null });
-  g.comments.push({ id: uid() + 'c2', parentId: cNiceId, author: '7番', text: '分かりました！次の試合でも狙います', stamp: null, ts: Date.now() - 3500000, target: 'event', eventId: e7.id, no: null, vsec: null });
-  g.comments.push({ id: uid() + 'c5', parentId: null, author: '監督', text: 'ここ、9番がよく走って決めた場面です', stamp: 'nice', ts: Date.now() - 3450000, target: 'scene', eventId: null, no: null, vsec: 845 });
-  g.comments.push({ id: uid() + 'c3', parentId: null, author: '監督', text: 'ここの戻りが遅れた場面です。次はここを直そう', stamp: 'fix', ts: Date.now() - 3400000, target: 'scene', eventId: null, no: null, vsec: 1300 });
-  g.comments.push({ id: uid() + 'c4', parentId: null, author: '監督', text: 'みんな最後までよく走りました。動画で一緒に振り返ろう', stamp: null, ts: Date.now() - 3300000, target: 'game', eventId: null, no: null, vsec: null });
-  g.clock = { q: 3, remain: 240, running: false, stamp: 0 };
-  saveDB();
-  return g;
-}
-
 /* ---------- イベント配線 ---------- */
 function init() {
   renderHome();
@@ -795,10 +1052,6 @@ function init() {
     const g = newGame();
     openGame(g.id); switchTab('config');
     toast('試合を作りました。まず試合情報を入れてください');
-  });
-  document.getElementById('btnSample').addEventListener('click', () => {
-    const g = makeSample(); renderHome(); openGame(g.id);
-    toast('サンプル試合を作りました');
   });
   document.getElementById('btnAuthorSave').addEventListener('click', () => {
     DB.settings.author = document.getElementById('authorName').value.trim(); saveDB(); toast('表示名を保存しました');
@@ -879,6 +1132,10 @@ function init() {
     openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime) });
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
+
+  document.getElementById('btnShareLink').addEventListener('click', shareLink);
+  document.getElementById('btnShareQr').addEventListener('click', showShareQr);
+  document.getElementById('btnShareCopy').addEventListener('click', copyShareLink);
 
   /* 選手ページ */
   document.getElementById('btnBackGame').addEventListener('click', () => { showView('view-game'); switchTab('stats'); });

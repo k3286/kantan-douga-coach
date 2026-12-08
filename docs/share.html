@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動画コメントの共有 | かんたん動画コーチ</title>
+<style>
+  body { margin:0; background:#f7f5f0; color:#26273a; font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; }
+  .wrap { max-width:480px; margin:0 auto; padding:28px 18px 40px; }
+  h1 { font-size:20px; margin:0 0 8px; }
+  p { font-size:14px; line-height:1.7; color:#3c3d4a; }
+  .btn { display:block; text-align:center; text-decoration:none; border-radius:12px; padding:14px 16px; font-size:16px; font-weight:800; margin-top:14px; }
+  .btn-main { background:#1a1c53; color:#fff; }
+  .btn-sub { background:#fff; color:#3c3d4a; border:1.5px solid #cfccc2; font-size:14px; }
+  .note { font-size:12px; color:#8a887e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>動画コメントが届いています</h1>
+  <p>「かんたん動画コーチ」アプリで開くと、コメント一覧から場面へ飛んで動画を見られます。</p>
+  <a id="openApp" class="btn btn-main" href="#">アプリで開く</a>
+  <a class="btn btn-sub" href="https://play.google.com/store/apps/details?id=jp.k3286.kantandougacoach">アプリを持っていない方はこちら（Google Play）</a>
+  <p class="note">アプリをインストールしたあと、このリンクをもう一度開いてください。コメントのデータはこのリンクの中に入っていて、サーバーには送られません。</p>
+</div>
+<script>
+// 共有リンク（share.html#d=...）からアプリを開く中継ページ。
+// アプリが入っていれば kantandougacoach://share?d=... で開き、
+// 入っていなければこのページに残ってインストール案内が見える。
+var d = '';
+var m = location.hash.match(/[#&]d=([^&]+)/);
+if (m) d = decodeURIComponent(m[1]);
+var intentUrl = 'intent://share?d=' + encodeURIComponent(d) +
+  '#Intent;scheme=kantandougacoach;package=jp.k3286.kantandougacoach;end';
+document.getElementById('openApp').href = intentUrl;
+if (d && /Android/i.test(navigator.userAgent)) {
+  // 自動でアプリを開いてみる（開けなければこのページの案内が残る）
+  setTimeout(function () { location.href = intentUrl; }, 400);
+}
+</script>
+</body>
+</html>
