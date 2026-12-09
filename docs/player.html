@@ -37,12 +37,11 @@ var cueTried = false, ticks = 0, errorSent = false;
 function post(obj) {
   try { parent.postMessage(JSON.stringify(obj), '*'); } catch (e) { /* noop */ }
 }
-function currentVid() {
-  try {
-    var d = player && player.getVideoData ? player.getVideoData() : null;
-    return (d && d.video_id) || null;
-  } catch (e) { return null; }
+function videoData() {
+  try { return (player && player.getVideoData) ? player.getVideoData() : null; } catch (e) { return null; }
 }
+function currentVid() { var d = videoData(); return (d && d.video_id) || null; }
+function currentTitle() { var d = videoData(); return (d && d.title) || null; }
 function sendPlaylist() {
   if (!listId || !player || !player.getPlaylist) return false;
   try {
@@ -50,14 +49,14 @@ function sendPlaylist() {
     var key = ids.join(',');
     if (ids.length && key !== lastPlaylistKey) {
       lastPlaylistKey = key;
-      post({ event: 'coachPlaylist', listId: listId, videos: ids, vid: currentVid() });
+      post({ event: 'coachPlaylist', listId: listId, videos: ids, vid: currentVid(), title: currentTitle() });
     }
     return ids.length > 0;
   } catch (e) { return false; }
 }
 function sendState() {
   if (!player || !player.getPlayerState) return;
-  try { post({ event: 'coachState', state: player.getPlayerState(), vid: currentVid() }); } catch (e) { /* noop */ }
+  try { post({ event: 'coachState', state: player.getPlayerState(), vid: currentVid(), title: currentTitle() }); } catch (e) { /* noop */ }
 }
 function sendTime() {
   if (!player || !player.getCurrentTime) return;
@@ -104,7 +103,7 @@ if (validVid || validList) {
       events: {
         onReady: function () {
           ready = true;
-          post({ event: 'coachReady', listId: listId || null, vid: currentVid() });
+          post({ event: 'coachReady', listId: listId || null, vid: currentVid(), title: currentTitle() });
           var cmds = queued; queued = [];
           for (var i = 0; i < cmds.length; i++) runCmd(cmds[i][0], cmds[i][1]);
           sendPlaylist(); sendState(); sendTime();
@@ -120,7 +119,7 @@ if (validVid || validList) {
           }, 500);
         },
         onStateChange: function (e) {
-          post({ event: 'coachState', state: e.data, vid: currentVid() });
+          post({ event: 'coachState', state: e.data, vid: currentVid(), title: currentTitle() });
           sendPlaylist(); sendTime();
         },
         onError: function (e) {

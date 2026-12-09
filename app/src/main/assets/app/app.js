@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '26.0';
-const APP_VERSION_CODE = 26;
+const APP_VERSION = '27.0';
+const APP_VERSION_CODE = 27;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -376,8 +376,10 @@ function normalizeVideo(g) {
   const parsed = parseYtUrl(g.video.url);
   if (!g.video.playlistId && parsed.playlistId) g.video.playlistId = parsed.playlistId;
   if (!Array.isArray(g.video.videos)) g.video.videos = [];
-  g.video.videos = g.video.videos.filter(v => v && /^[\w-]{6,}$/.test(v.id || ''))
-    .map(v => ({ id: v.id, title: v.title || '' }));
+  // 既存のオブジェクトは作り直さない。作り直すと、非同期でタイトルを
+  // 取得中の処理が古いオブジェクトへ書いてしまい、タイトルが残らない
+  g.video.videos = g.video.videos.filter(v => v && /^[\w-]{6,}$/.test(v.id || ''));
+  for (const v of g.video.videos) if (typeof v.title !== 'string') v.title = v.title || '';
   if (!g.video.currentId) g.video.currentId = parsed.videoId || (g.video.videos[0] && g.video.videos[0].id) || null;
   return g.video;
 }
@@ -460,21 +462,28 @@ function setupPlayer(g, opts) {
     : 'v=' + encodeURIComponent(cur) + (opts.startSec != null ? '&t=' + Math.max(0, Math.round(opts.startSec)) : ''));
   wrap.innerHTML = '<div class="pframe"><iframe id="ytFrame" title="試合動画" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
 }
+const titleFetchTried = new Set(); // 試合ID+動画ID（取得を繰り返さない）
+/* 取得できたタイトルを、今の保存データへ反映する（IDで引き直す） */
+function applyVideoTitle(g, vid, title) {
+  if (!vid || !title) return false;
+  const v = normalizeVideo(g).videos.find(x => x.id === vid);
+  if (!v || v.title === title) return false;
+  v.title = title; saveDB();
+  if (game() && game().id === g.id && curTab === 'video') { renderVideoList(g); renderMoments(g); }
+  return true;
+}
 function fetchVideoTitles(g) {
-  // 動画のタイトルは oEmbed で取れる範囲で付ける（取れなくても「動画N」で表示する）
+  // 動画のタイトルは oEmbed で取れる範囲で付ける（取れなくても「動画N」で表示する）。
+  // 応答が来る頃には一覧が作り直されていることがあるため、IDで引き直して書く
   for (const v of videoList(g)) {
-    if (v.title || v._tried) continue;
-    v._tried = true;
-    fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v.id) + '&format=json')
+    const key = g.id + ':' + v.id;
+    if (v.title || titleFetchTried.has(key)) continue;
+    titleFetchTried.add(key);
+    const vid = v.id;
+    fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid) + '&format=json')
       .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        delete v._tried;
-        if (d && d.title && v.title !== d.title) {
-          v.title = d.title; saveDB();
-          if (game() && game().id === g.id && curTab === 'video') { renderVideoList(g); renderMoments(g); }
-        }
-      })
-      .catch(() => { delete v._tried; });
+      .then(d => { if (d && d.title) applyVideoTitle(g, vid, d.title); })
+      .catch(() => { /* 取れない場合は番号表示のまま。再生中の動画はプレーヤーからも届く */ });
   }
 }
 function onPlaylistKnown(g, listId, ids, curId) {
@@ -488,7 +497,8 @@ function onPlaylistKnown(g, listId, ids, curId) {
   if (curId && merged.some(x => x.id === curId) && !v.currentId) v.currentId = curId;
   if (!v.currentId) v.currentId = merged[0].id;
   ytPlaylistError = null; clearPlaylistWatch();
-  if (changed) { saveDB(); fetchVideoTitles(g); }
+  if (changed) saveDB();
+  fetchVideoTitles(g);
   if (game() && game().id === g.id && curTab === 'video') { renderVideoList(g); renderMoments(g); }
 }
 window.addEventListener('message', (ev) => {
@@ -497,6 +507,7 @@ window.addEventListener('message', (ev) => {
     const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
     if (!d) return;
     if (d.vid) ytVideoId = d.vid;
+    if (d.vid && d.title) { const gg = game(); if (gg) applyVideoTitle(gg, d.vid, d.title); }
     if (d.event === 'coachTime' && typeof d.currentTime === 'number') ytTime = d.currentTime;
     if (d.event === 'coachState' && typeof d.state === 'number') { ytState = d.state; renderSceneBtn(); }
     if (d.event === 'coachPlaylist') {
@@ -565,7 +576,7 @@ function renderVideoList(g) {
     const cc = g.comments.filter(c => c.target === 'scene' && commentVid(g, c) === v.id).length;
     return '<button class="video-row' + (v.id === cur ? ' on' : '') + '" data-vid="' + esc(v.id) + '">' +
       '<img class="vthumb" src="https://i.ytimg.com/vi/' + esc(v.id) + '/hqdefault.jpg" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
-      '<span class="vmeta"><span class="vname">動画' + (i + 1) + (v.title ? '　' + esc(v.title) : '') + '</span>' +
+      '<span class="vmeta"><span class="vname">' + (v.title ? esc(v.title) : '動画' + (i + 1)) + '</span>' +
       '<span class="vcc">' + (cc ? 'コメント' + cc + '件' : 'コメントなし') + (v.id === cur ? '　再生中' : '') + '</span></span></button>';
   }).join('');
   for (const b of list.querySelectorAll('[data-vid]')) {
@@ -1121,7 +1132,7 @@ window.onShareData = async function (data) {
   }
 };
 window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg };
-window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown, videoLabel, playlistError: () => ytPlaylistError };
+window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown, videoLabel, fetchVideoTitles, applyVideoTitle, playlistError: () => ytPlaylistError };
 
 /* ---------- 書き出し・取り込み ----------
    現在UIから届くのはホームのバックアップ書き出し・取り込みと、
