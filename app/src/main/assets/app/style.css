@@ -202,3 +202,12 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .share-qr { margin-top:12px; text-align:center; }
 .share-qr svg { width:min(78vw, 320px); height:auto; background:#fff; border:1.5px solid #e0ddd3; border-radius:12px; padding:8px; }
 .share-qr .qr-note { font-size:12px; color:#8a887e; margin-top:6px; }
+
+/* プレイリストの動画一覧 */
+.video-row { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:#fff; border:1.5px solid #e0ddd3; border-radius:12px; padding:8px 11px; margin-bottom:7px; min-height:44px; }
+.video-row.on { border-color:#e07b26; background:#fdf1e3; }
+.video-row .vthumb { width:72px; height:40px; object-fit:cover; border-radius:7px; flex:none; background:#000; }
+.video-row .vmeta { flex:1; min-width:0; }
+.video-row .vname { display:block; font-size:14px; font-weight:700; color:#26273a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.video-row .vcc { display:block; font-size:12px; color:#8a887e; margin-top:2px; }
+.mvlabel { font-size:12px; font-weight:800; color:#1f5fa8; }

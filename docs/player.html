@@ -6,7 +6,7 @@
 <title>動画プレーヤー | かんたん動画コーチ</title>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: #000; }
-  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  #yt, iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .msg { color: #fff; font-family: sans-serif; font-size: 14px; padding: 16px; }
 </style>
 </head>
@@ -15,54 +15,88 @@
 <script>
 // アプリ（親ページ）と YouTube プレーヤーの中継をするページ。
 // アプリから file:// で直接埋め込むと YouTube が再生画面を返さないため、
-// このページ（https）経由で埋め込む。再生位置は親へ知らせ、
-// 親からの操作（止める・移動・再生）は YouTube へ渡す。
-var vid = new URLSearchParams(location.search).get('v') || '';
+// このページ（https）経由で埋め込む。
+//   ?v=動画ID           … 単体の動画（&t=秒 でその位置から再生）
+//   ?list=プレイリストID … プレイリスト。含まれる動画の一覧を親へ知らせる
+// 再生位置・状態・再生中の動画IDは親へ知らせ、親からの操作は YouTube へ渡す。
+var params = new URLSearchParams(location.search);
+var vid = params.get('v') || '';
+var listId = params.get('list') || '';
+var startSec = parseInt(params.get('t') || '0', 10) || 0;
 var box = document.getElementById('box');
-var yt = null, lastSent = -1, ytReady = false, sentCmds = [];
-function sendToYt(func, args) {
-  if (yt && yt.contentWindow) { try { yt.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: args || [] }), '*'); } catch (e) { /* noop */ } }
+var player = null, ready = false, queued = [], lastPlaylistKey = '';
+
+function post(obj) {
+  try { parent.postMessage(JSON.stringify(obj), '*'); } catch (e) { /* noop */ }
 }
-function flushCmds() {
-  // プレーヤーの準備ができる前に送った操作は届かないことがあるため、準備完了時に送り直す
-  if (ytReady) return;
-  ytReady = true;
-  var cmds = sentCmds; sentCmds = [];
-  for (var i = 0; i < cmds.length; i++) sendToYt(cmds[i].func, cmds[i].args);
+function currentVid() {
+  try {
+    var d = player && player.getVideoData ? player.getVideoData() : null;
+    return (d && d.video_id) || null;
+  } catch (e) { return null; }
 }
-if (/^[\w-]{6,}$/.test(vid)) {
-  box.innerHTML = '<iframe id="yt" title="試合動画" src="https://www.youtube.com/embed/' + vid + '?enablejsapi=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
-  yt = document.getElementById('yt');
-  yt.addEventListener('load', function () {
-    try { yt.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'ytp' }), '*'); } catch (e) { /* noop */ }
-  });
-} else {
-  box.innerHTML = '<div class="msg">動画のURLが正しくありません。</div>';
+function sendPlaylist() {
+  if (!listId || !player || !player.getPlaylist) return;
+  try {
+    var ids = player.getPlaylist() || [];
+    var key = ids.join(',');
+    if (ids.length && key !== lastPlaylistKey) {
+      lastPlaylistKey = key;
+      post({ event: 'coachPlaylist', listId: listId, videos: ids, vid: currentVid() });
+    }
+  } catch (e) { /* 一覧が取れないときは次回に再試行する */ }
+}
+function sendState() {
+  if (!player || !player.getPlayerState) return;
+  try { post({ event: 'coachState', state: player.getPlayerState(), vid: currentVid() }); } catch (e) { /* noop */ }
+}
+function runCmd(func, args) {
+  if (!ready || !player || typeof player[func] !== 'function') { queued.push([func, args]); return; }
+  try { player[func].apply(player, args || []); } catch (e) { /* noop */ }
 }
 window.addEventListener('message', function (ev) {
   var d = null;
   try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null; } catch (e) { return; }
-  if (!d) return;
-  if (d.event === 'onReady') flushCmds();
-  if (d.event === 'onStateChange' && typeof d.info === 'number') {
-    parent.postMessage(JSON.stringify({ event: 'coachState', state: d.info }), '*');
-  }
-  if (d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number') {
-    parent.postMessage(JSON.stringify({ event: 'coachState', state: d.info.playerState }), '*');
-  }
-  if (d.event === 'infoDelivery' && d.info && typeof d.info.currentTime === 'number') {
-    flushCmds();
-    var t = Math.floor(d.info.currentTime);
-    if (t !== lastSent) {
-      lastSent = t;
-      parent.postMessage(JSON.stringify({ event: 'coachTime', currentTime: d.info.currentTime }), '*');
-    }
-  }
-  if (d.event === 'coachCmd' && yt && yt.contentWindow) {
-    sendToYt(d.func, d.args || []);
-    if (!ytReady) sentCmds.push({ func: d.func, args: d.args || [] });
-  }
+  if (d && d.event === 'coachCmd') runCmd(d.func, d.args || []);
 });
+
+var validVid = /^[\w-]{6,}$/.test(vid);
+var validList = /^[\w-]{8,}$/.test(listId);
+if (validVid || validList) {
+  box.innerHTML = '<div id="yt"></div>';
+  var tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+  window.onYouTubeIframeAPIReady = function () {
+    var vars = { enablejsapi: 1, playsinline: 1, rel: 0, origin: location.origin };
+    if (startSec > 0) { vars.start = startSec; vars.autoplay = 1; }
+    if (validList && !validVid) { vars.listType = 'playlist'; vars.list = listId; }
+    player = new YT.Player('yt', {
+      videoId: validVid ? vid : undefined,
+      playerVars: vars,
+      events: {
+        onReady: function () {
+          ready = true;
+          var cmds = queued; queued = [];
+          for (var i = 0; i < cmds.length; i++) runCmd(cmds[i][0], cmds[i][1]);
+          sendPlaylist(); sendState();
+          setInterval(function () {
+            sendPlaylist();
+            try {
+              post({ event: 'coachTime', currentTime: player.getCurrentTime(), vid: currentVid() });
+            } catch (e) { /* noop */ }
+          }, 500);
+        },
+        onStateChange: function (e) {
+          post({ event: 'coachState', state: e.data, vid: currentVid() });
+          sendPlaylist();
+        }
+      }
+    });
+  };
+} else {
+  box.innerHTML = '<div class="msg">動画のURLが正しくありません。</div>';
+}
 </script>
 </body>
 </html>
