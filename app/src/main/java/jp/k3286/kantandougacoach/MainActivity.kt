@@ -32,7 +32,8 @@ import org.json.JSONObject
  * ブリッジで Android 側へ委ねます：ファイル保存（SaveBridge）、
  * ファイル読み込み（BackupBridge）、共有（ShareBridge）、
  * 画面のスリープ防止（ScreenBridge）、外部リンク（LinkBridge）、
- * コメントの音声入力（VoiceBridge）。
+ * コメントの音声入力（VoiceBridge）、
+ * 更新のお知らせから Play を開く処理（UpdateBridge）。
  * データは WebView の localStorage に自動保存されます。
  */
 class MainActivity : Activity() {
@@ -120,6 +121,8 @@ class MainActivity : Activity() {
         val vb = VoiceBridge(this, webView)
         voiceBridge = vb
         webView.addJavascriptInterface(vb, "AndroidVoice")
+        // JavaScript から更新のお知らせの「Playで更新」でストアページを開くためのブリッジ
+        webView.addJavascriptInterface(UpdateBridge(this), "AndroidUpdate")
 
         webView.loadUrl("file:///android_asset/app/index.html")
         handleShareIntent(intent)
@@ -433,6 +436,28 @@ class MainActivity : Activity() {
                     activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 } catch (e: Exception) {
                     Toast.makeText(context, "リンクを開けませんでした", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+
+    /**
+     * JavaScript 側の window.AndroidUpdate.openStorePage() から呼ばれ、
+     * 更新のお知らせバナーの「Playで更新」で Play ストアのページを開くブリッジ。
+     */
+    class UpdateBridge(private val context: Context) {
+        @JavascriptInterface
+        fun openStorePage() {
+            val activity = context as? Activity ?: return
+            activity.runOnUiThread {
+                val uri = Uri.parse(
+                    "https://play.google.com/store/apps/details?id=" + activity.packageName
+                )
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (e: Exception) {
+                    // Play ストア／ブラウザが無い環境では何もしない
                 }
             }
         }

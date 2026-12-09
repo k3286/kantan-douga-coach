@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '22.0';
-const APP_VERSION_CODE = 22;
+const APP_VERSION = '23.0';
+const APP_VERSION_CODE = 23;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -1044,6 +1044,63 @@ function pickImportFile() {
   if (window.AndroidBackup) { window.AndroidBackup.pickBackup(); return; }
   document.getElementById('filePicker').click();
 }
+
+
+/* ---------- 更新のお知らせ ----------
+   公開中のバージョン情報ファイル（GitHub Pages の docs/version.json）を取得し、
+   自分より新しい版があればバナーを出す。取得はこの確認だけに使い、
+   個人情報は送らない。取得できないとき（オフライン等）は静かに何もしない。
+   version.json は Play の審査が通って公開されてから上げる運用（先に上げない）。 */
+const UPDATE_INFO_URL = 'https://k3286.github.io/kantan-douga-coach/version.json';
+const UPDATE_DISMISS_KEY = 'kantan-douga-coach-update-dismissed';
+
+function checkForUpdate() {
+  if (!window.fetch) return Promise.resolve();
+  return fetch(UPDATE_INFO_URL + '?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => r.json())
+    .then(info => {
+      if (!info || typeof info.versionCode !== 'number') return;
+      if (info.versionCode <= APP_VERSION_CODE) return;
+      let dismissed = 0;
+      try { dismissed = parseInt(localStorage.getItem(UPDATE_DISMISS_KEY) || '0', 10) || 0; } catch (e) { /* ignore */ }
+      if (dismissed >= info.versionCode) return;
+      showUpdateBanner(info);
+    })
+    .catch(() => { /* 取得できないときは何もしない */ });
+}
+
+function showUpdateBanner(info) {
+  if (document.getElementById('updateBanner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'updateBanner';
+  bar.className = 'update-banner';
+  const msg = document.createElement('span');
+  msg.className = 'update-banner-msg';
+  msg.textContent = '新しい版 ' + (info.versionName || '') + ' があります';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'update-banner-btn';
+  btn.textContent = 'Playで更新';
+  btn.addEventListener('click', () => {
+    if (window.AndroidUpdate && AndroidUpdate.openStorePage) AndroidUpdate.openStorePage();
+    else openExternal('https://play.google.com/store/apps/details?id=jp.k3286.kantandougacoach');
+  });
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'update-banner-close';
+  close.setAttribute('aria-label', '閉じる');
+  close.textContent = '×';
+  close.addEventListener('click', () => {
+    try { localStorage.setItem(UPDATE_DISMISS_KEY, String(info.versionCode)); } catch (e) { /* ignore */ }
+    bar.remove();
+  });
+  bar.appendChild(msg);
+  bar.appendChild(btn);
+  bar.appendChild(close);
+  if (document.body) document.body.insertBefore(bar, document.body.firstChild);
+}
+window.__update = { checkForUpdate, showUpdateBanner, UPDATE_INFO_URL, UPDATE_DISMISS_KEY };
+window.addEventListener('load', () => { setTimeout(checkForUpdate, 1500); });
 
 /* ---------- イベント配線 ---------- */
 function init() {

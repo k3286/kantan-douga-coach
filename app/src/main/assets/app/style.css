@@ -20,6 +20,13 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .flex1 { flex:1; }
 .note { font-size:12px; color:#8a887e; line-height:1.5; margin-top:8px; }
 
+
+/* 更新のお知らせバナー */
+.update-banner { display:flex; align-items:center; gap:10px; background:#1a1c53; color:#fff; padding:8px 12px; font-size:14px; }
+.update-banner-msg { flex:1; min-width:0; }
+.update-banner-btn { background:#e07b26; color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:14px; font-weight:800; white-space:nowrap; }
+.update-banner-close { background:transparent; color:#fff; border:none; font-size:20px; line-height:1; padding:6px 8px; }
+
 /* home */
 .home-actions { display:flex; padding:14px; }
 .home-actions .btn-main { flex:1; }
