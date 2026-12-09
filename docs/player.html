@@ -20,17 +20,19 @@
 //   ?list=プレイリストID … プレイリスト。含まれる動画の一覧を親へ知らせる
 // 再生位置・状態・再生中の動画IDは親へ知らせ、親からの操作は YouTube へ渡す。
 //
-// プレイリストは、プレーヤー作成時の playerVars（listType/list）では
-// 読み込まれず真っ黒のままになることがある（実機で確認、v24の不具合）。
-// そのため作成時は動画を指定せず、onReady で cuePlaylist を呼んで
-// プレイリストをキューに入れる。一覧はキュー完了（CUED）後に取れる。
+// プレイリストは YouTube 公式の埋め込み形式（embed/videoseries?list=…）の
+// iframe を最初から置き、IFrame API をその iframe に接続する。
+// v24 の playerVars（listType/list）指定も、v25 の cuePlaylist 方式も
+// 実機では真っ黒のまま一覧が取れなかったため、公式埋め込み形式に変えた。
+// 一覧が取れないまま数秒たったら cuePlaylist を一度だけ試し、それでも
+// 駄目なら親へエラーを知らせて「読み込んでいます…」で止まらないようにする。
 var params = new URLSearchParams(location.search);
 var vid = params.get('v') || '';
 var listId = params.get('list') || '';
 var startSec = parseInt(params.get('t') || '0', 10) || 0;
 var box = document.getElementById('box');
 var player = null, ready = false, queued = [], lastPlaylistKey = '';
-var cueTries = 0, ticks = 0;
+var cueTried = false, ticks = 0, errorSent = false;
 
 function post(obj) {
   try { parent.postMessage(JSON.stringify(obj), '*'); } catch (e) { /* noop */ }
@@ -42,7 +44,7 @@ function currentVid() {
   } catch (e) { return null; }
 }
 function sendPlaylist() {
-  if (!listId || !player || !player.getPlaylist) return;
+  if (!listId || !player || !player.getPlaylist) return false;
   try {
     var ids = player.getPlaylist() || [];
     var key = ids.join(',');
@@ -50,7 +52,8 @@ function sendPlaylist() {
       lastPlaylistKey = key;
       post({ event: 'coachPlaylist', listId: listId, videos: ids, vid: currentVid() });
     }
-  } catch (e) { /* 一覧が取れないときは次回に再試行する */ }
+    return ids.length > 0;
+  } catch (e) { return false; }
 }
 function sendState() {
   if (!player || !player.getPlayerState) return;
@@ -65,12 +68,10 @@ function sendTime() {
     }
   } catch (e) { /* まだ動画が入っていないときは送らない */ }
 }
-function cuePlaylist() {
-  if (!listId || !player || !player.cuePlaylist) return;
-  cueTries++;
-  try {
-    player.cuePlaylist({ listType: 'playlist', list: listId, index: 0, startSeconds: startSec });
-  } catch (e) { /* 次の再試行に回す */ }
+function sendError(code) {
+  if (errorSent) return;
+  errorSent = true;
+  post({ event: 'coachError', code: code, listId: listId || null, vid: currentVid() });
 }
 function runCmd(func, args) {
   if (!ready || !player || typeof player[func] !== 'function') { queued.push([func, args]); return; }
@@ -85,29 +86,36 @@ window.addEventListener('message', function (ev) {
 var validVid = /^[\w-]{6,}$/.test(vid);
 var validList = /^[\w-]{8,}$/.test(listId);
 if (validVid || validList) {
-  box.innerHTML = '<div id="yt"></div>';
+  // 公式の埋め込み形式で iframe を置く（プレイリストは videoseries）
+  var embed = validList && !validVid
+    ? 'https://www.youtube.com/embed/videoseries?list=' + encodeURIComponent(listId)
+    : 'https://www.youtube.com/embed/' + encodeURIComponent(vid) + (validList ? '?list=' + encodeURIComponent(listId) : '?');
+  embed += (embed.indexOf('?') >= 0 ? '&' : '?') +
+    'enablejsapi=1&playsinline=1&rel=0&origin=' + encodeURIComponent(location.origin);
+  if (validVid && startSec > 0) embed += '&start=' + startSec + '&autoplay=1';
+  box.innerHTML = '<iframe id="yt" title="YouTube video player" src="' + embed + '"' +
+    ' allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>';
   var tag = document.createElement('script');
   tag.src = 'https://www.youtube.com/iframe_api';
+  tag.onerror = function () { sendError('api'); };
   document.head.appendChild(tag);
   window.onYouTubeIframeAPIReady = function () {
-    var vars = { enablejsapi: 1, playsinline: 1, rel: 0, origin: location.origin };
-    if (validVid && startSec > 0) { vars.start = startSec; vars.autoplay = 1; }
     player = new YT.Player('yt', {
-      videoId: validVid ? vid : undefined,
-      playerVars: vars,
       events: {
         onReady: function () {
           ready = true;
-          // プレイリストはここでキューに入れる（作成時の指定では読み込まれない）
-          if (validList && !validVid) cuePlaylist();
+          post({ event: 'coachReady', listId: listId || null, vid: currentVid() });
           var cmds = queued; queued = [];
           for (var i = 0; i < cmds.length; i++) runCmd(cmds[i][0], cmds[i][1]);
           sendPlaylist(); sendState(); sendTime();
           setInterval(function () {
             ticks++;
-            sendPlaylist();
-            // 一覧がまだ取れていなければ、数秒おきに数回だけキューし直す
-            if (validList && !validVid && !lastPlaylistKey && cueTries < 4 && ticks % 6 === 0) cuePlaylist();
+            var got = sendPlaylist();
+            // 公式埋め込みで一覧が取れないときの最後の手段として一度だけ試す
+            if (validList && !validVid && !got && !cueTried && ticks >= 12) {
+              cueTried = true;
+              try { player.cuePlaylist({ listType: 'playlist', list: listId, index: 0, startSeconds: startSec }); } catch (e) { /* noop */ }
+            }
             sendTime();
           }, 500);
         },
@@ -118,7 +126,7 @@ if (validVid || validList) {
         onError: function (e) {
           // 非公開のプレイリスト／埋め込み不可の動画などはここに来る。
           // 親へ知らせて「読み込んでいます…」のまま止まらないようにする
-          post({ event: 'coachError', code: e && e.data, listId: validList ? listId : null, vid: currentVid() });
+          sendError(e && e.data);
         }
       }
     });

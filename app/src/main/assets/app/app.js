@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '25.0';
-const APP_VERSION_CODE = 25;
+const APP_VERSION = '26.0';
+const APP_VERSION_CODE = 26;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -454,9 +454,10 @@ function setupPlayer(g, opts) {
   if (ytFrameKey === key && document.getElementById('ytFrame') && opts.startSec == null) return;
   ytFrameKey = key; ytTime = null; ytState = null; ytVideoId = useList ? null : cur; ytPlaylistError = null; renderSceneBtn();
   if (useList) watchPlaylistLoad(g, key); else clearPlaylistWatch();
-  const src = useList
-    ? PLAYER_URL + 'list=' + encodeURIComponent(v.playlistId)
-    : PLAYER_URL + 'v=' + encodeURIComponent(cur) + (opts.startSec != null ? '&t=' + Math.max(0, Math.round(opts.startSec)) : '');
+  // pv はプレーヤーページのキャッシュ回避（版が上がったら必ず新しいページを読む）
+  const src = PLAYER_URL + 'pv=' + APP_VERSION_CODE + '&' + (useList
+    ? 'list=' + encodeURIComponent(v.playlistId)
+    : 'v=' + encodeURIComponent(cur) + (opts.startSec != null ? '&t=' + Math.max(0, Math.round(opts.startSec)) : ''));
   wrap.innerHTML = '<div class="pframe"><iframe id="ytFrame" title="試合動画" src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
 }
 function fetchVideoTitles(g) {
@@ -551,7 +552,13 @@ function renderVideoList(g) {
   panel.classList.remove('hidden');
   const cur = currentVideoId(g);
   if (!videos.length) {
-    list.innerHTML = '<div class="note">' + esc(ytPlaylistError || 'プレイリストの動画を読み込んでいます…') + '</div>';
+    list.innerHTML = '<div class="note">' + esc(ytPlaylistError || 'プレイリストの動画を読み込んでいます…') + '</div>' +
+      (ytPlaylistError ? '<div class="row-btns"><button id="btnPlaylistRetry" class="btn-sub flex1">もう一度読み込む</button></div>' : '');
+    const retry = document.getElementById('btnPlaylistRetry');
+    if (retry) retry.addEventListener('click', () => {
+      ytFrameKey = null; ytPlaylistError = null; clearPlaylistWatch();
+      setupPlayer(g); renderVideoList(g);
+    });
     return;
   }
   list.innerHTML = videos.map((v, i) => {
@@ -1420,6 +1427,14 @@ function init() {
     openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime), vid: ytVideoId || currentVideoId(g) });
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
+
+  /* このアプリについて（設定タブ：使い方・バージョン・プライバシーポリシー） */
+  const appVer = document.getElementById('appVersion');
+  if (appVer) appVer.textContent = APP_VERSION;
+  document.getElementById('btnHelpOpen').addEventListener('click', () =>
+    openExternal('https://k3286.github.io/kantan-douga-coach/help.html'));
+  document.getElementById('btnPrivacyOpen').addEventListener('click', () =>
+    openExternal('https://k3286.github.io/kantan-douga-coach/privacy-policy.html'));
 
   document.getElementById('btnShareLink').addEventListener('click', shareLink);
   document.getElementById('btnShareQr').addEventListener('click', showShareQr);
