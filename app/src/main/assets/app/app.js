@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '24.0';
-const APP_VERSION_CODE = 24;
+const APP_VERSION = '25.0';
+const APP_VERSION_CODE = 25;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -395,10 +395,12 @@ function currentVideoId(g) {
   return (list[0] && list[0].id) || ytId(v.url) || null;
 }
 function videoIndex(g, vid) { return videoList(g).findIndex(v => v.id === vid); }
+/* 場面一覧などの目印。動画のタイトルを使い、取れない場合だけ番号にする */
 function videoLabel(g, vid) {
   const i = videoIndex(g, vid);
   const v = videoList(g)[i];
-  return '動画' + (i + 1) + (v && v.title ? '「' + v.title + '」' : '');
+  if (v && v.title) return '「' + v.title + '」';
+  return '動画' + (i + 1);
 }
 /* コメントが付いている動画。旧データ（vidなし）は単体動画／先頭の動画として扱う */
 function commentVid(g, c) {
@@ -415,6 +417,21 @@ let ytTime = null;    // プレーヤーが知らせてくる再生位置（秒�
 let ytState = null;   // プレーヤーの状態（1=再生中, 2=一時停止, 0=終了）
 let ytFrameKey = null; // 表示中のプレーヤーの目印（v:動画ID / list:プレイリストID）
 let ytVideoId = null;  // プレーヤーで実際に再生中の動画ID
+let ytPlaylistError = null; // プレイリストを読み込めなかった理由（案内文）
+let ytPlaylistTimer = null; // 一覧が来ないまま止まらないための見張り
+const PLAYLIST_LOAD_NOTE = 'プレイリストを読み込めませんでした。YouTube側でプレイリストと動画が「公開」か「限定公開」になっているか確認してください（「非公開」だとアプリでは見られません）。直したら、URLをもう一度保存してください。';
+function clearPlaylistWatch() {
+  if (ytPlaylistTimer) { clearTimeout(ytPlaylistTimer); ytPlaylistTimer = null; }
+}
+function watchPlaylistLoad(g, key) {
+  clearPlaylistWatch();
+  ytPlaylistTimer = setTimeout(() => {
+    ytPlaylistTimer = null;
+    if (ytFrameKey !== key || normalizeVideo(g).videos.length || ytPlaylistError) return;
+    ytPlaylistError = PLAYLIST_LOAD_NOTE;
+    if (game() && game().id === g.id && curTab === 'video') renderVideoList(g);
+  }, 20000);
+}
 function renderSceneBtn() {
   const btn = document.getElementById('btnSceneNow');
   if (!btn) return;
@@ -429,13 +446,14 @@ function setupPlayer(g, opts) {
   // プレーヤーページから一覧（動画ID）を受け取る
   const useList = !opts.forceSingle && v.playlistId && !v.videos.length;
   if (!cur && !useList) {
-    ytFrameKey = null; ytTime = null; ytState = null; ytVideoId = null; renderSceneBtn();
+    ytFrameKey = null; ytTime = null; ytState = null; ytVideoId = null; ytPlaylistError = null; clearPlaylistWatch(); renderSceneBtn();
     wrap.innerHTML = '<div class="note">URLを保存すると、ここで動画を再生できます。単体の動画でも、プレイリストでも大丈夫です。</div>';
     return;
   }
   const key = useList ? 'list:' + v.playlistId : 'v:' + cur;
   if (ytFrameKey === key && document.getElementById('ytFrame') && opts.startSec == null) return;
-  ytFrameKey = key; ytTime = null; ytState = null; ytVideoId = useList ? null : cur; renderSceneBtn();
+  ytFrameKey = key; ytTime = null; ytState = null; ytVideoId = useList ? null : cur; ytPlaylistError = null; renderSceneBtn();
+  if (useList) watchPlaylistLoad(g, key); else clearPlaylistWatch();
   const src = useList
     ? PLAYER_URL + 'list=' + encodeURIComponent(v.playlistId)
     : PLAYER_URL + 'v=' + encodeURIComponent(cur) + (opts.startSec != null ? '&t=' + Math.max(0, Math.round(opts.startSec)) : '');
@@ -468,6 +486,7 @@ function onPlaylistKnown(g, listId, ids, curId) {
   v.videos = merged;
   if (curId && merged.some(x => x.id === curId) && !v.currentId) v.currentId = curId;
   if (!v.currentId) v.currentId = merged[0].id;
+  ytPlaylistError = null; clearPlaylistWatch();
   if (changed) { saveDB(); fetchVideoTitles(g); }
   if (game() && game().id === g.id && curTab === 'video') { renderVideoList(g); renderMoments(g); }
 }
@@ -482,6 +501,14 @@ window.addEventListener('message', (ev) => {
     if (d.event === 'coachPlaylist') {
       const g = game();
       if (g) onPlaylistKnown(g, d.listId, d.videos, d.vid);
+    }
+    if (d.event === 'coachError') {
+      const g = game();
+      // プレイリストの一覧がまだ無いときのエラーだけ案内する（単体動画の再生中エラーで騒がない）
+      if (g && normalizeVideo(g).playlistId && !normalizeVideo(g).videos.length && !ytPlaylistError) {
+        ytPlaylistError = PLAYLIST_LOAD_NOTE; clearPlaylistWatch();
+        if (curTab === 'video') { renderVideoList(g); toast('プレイリストを読み込めませんでした'); }
+      }
     }
   } catch (e) { /* プレーヤー以外からのメッセージは無視する */ }
 });
@@ -524,7 +551,7 @@ function renderVideoList(g) {
   panel.classList.remove('hidden');
   const cur = currentVideoId(g);
   if (!videos.length) {
-    list.innerHTML = '<div class="note">プレイリストの動画を読み込んでいます…</div>';
+    list.innerHTML = '<div class="note">' + esc(ytPlaylistError || 'プレイリストの動画を読み込んでいます…') + '</div>';
     return;
   }
   list.innerHTML = videos.map((v, i) => {
@@ -1087,7 +1114,7 @@ window.onShareData = async function (data) {
   }
 };
 window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg };
-window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown };
+window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown, videoLabel, playlistError: () => ytPlaylistError };
 
 /* ---------- 書き出し・取り込み ----------
    現在UIから届くのはホームのバックアップ書き出し・取り込みと、
@@ -1370,7 +1397,7 @@ function init() {
       videos: sameList ? before.videos : [],
       currentId: parsed.videoId || (sameList ? before.currentId : null)
     };
-    ytFrameKey = null; ytVideoId = null; ytTime = null; ytState = null;
+    ytFrameKey = null; ytVideoId = null; ytTime = null; ytState = null; ytPlaylistError = null; clearPlaylistWatch();
     g.updatedAt = new Date().toISOString(); saveDB(); renderVideo();
     toast(parsed.playlistId ? 'プレイリストを保存しました' : '動画URLを保存しました');
   });
