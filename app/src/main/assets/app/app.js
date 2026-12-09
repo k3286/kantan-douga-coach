@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '27.0';
-const APP_VERSION_CODE = 27;
+const APP_VERSION = '28.0';
+const APP_VERSION_CODE = 28;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -165,15 +165,22 @@ function renderHome() {
     const latest = g.comments.length ? [...g.comments].sort((a, b) => b.ts - a.ts)[0] : null;
     const latestTxt = latest ? (latest.text || stampLabel(latest.stamp)) : '';
     return '<button class="game-card" data-open="' + g.id + '">' +
-      '<div class="gt">' + esc(g.ownTeam || '自チーム') + ' vs ' + esc(g.opponent || '相手') +
+      '<div class="gt">' + esc(gameHeadLabel(g)) +
       (g.finished ? '<span class="badge">終了</span>' : '') + '</div>' +
-      '<div class="gm">' + fmtDate(g.date) + (g.title ? '　' + esc(g.title) : '') + (g.venue ? '　' + esc(g.venue) : '') + '</div>' +
+      '<div class="gm">' + fmtDate(g.date) + (g.title && gameTeamLabel(g) ? '　' + esc(g.title) : '') + (g.venue ? '　' + esc(g.venue) : '') + '</div>' +
       '<div class="gs">' + own + ' - ' + opp + (nc ? '　コメント' + nc + '件' : '') + (g.video && g.video.url ? '　動画あり' : '') + '</div>' +
       (latest ? '<div class="gc">最新コメント：' + esc(latest.author || 'コーチ') + '「' + esc(latestTxt.length > 40 ? latestTxt.slice(0, 40) + '…' : latestTxt) + '」</div>' : '') +
       '</button>';
   }).join('');
   for (const b of list.querySelectorAll('[data-open]')) b.addEventListener('click', () => openGame(b.dataset.open));
 }
+/* チーム名は設定画面から外した（2026-12-09）。既存データのownTeam/opponentは
+   残し、入っている試合だけ表示に使う。未入力なら大会名・試合名を見出しにする。 */
+function gameTeamLabel(g) {
+  if (!g.ownTeam && !g.opponent) return '';
+  return (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手');
+}
+function gameHeadLabel(g) { return gameTeamLabel(g) || g.title || '試合'; }
 function newGame() {
   const today = new Date();
   const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
@@ -191,8 +198,9 @@ function newGame() {
 /* ---------- 試合ヘッダー ---------- */
 function renderGameHead() {
   const g = game(); if (!g) return;
-  document.getElementById('gameTitle').textContent = (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手');
-  document.getElementById('gameSub').textContent = fmtDate(g.date) + (g.title ? '　' + g.title : '');
+  document.getElementById('gameTitle').textContent = gameHeadLabel(g);
+  document.getElementById('gameSub').textContent = fmtDate(g.date) +
+    (g.title && gameTeamLabel(g) ? '　' + g.title : '') + (g.venue ? '　' + g.venue : '');
 }
 
 /* ---------- 記録画面 ---------- */
@@ -879,8 +887,6 @@ function renderConfig() {
   const g = game(); if (!g) return;
   document.getElementById('cfgDate').value = g.date || '';
   document.getElementById('cfgTitle').value = g.title || '';
-  document.getElementById('cfgOwn').value = g.ownTeam || '';
-  document.getElementById('cfgOpp').value = g.opponent || '';
   document.getElementById('cfgVenue').value = g.venue || '';
   document.getElementById('cfgQLen').value = String(g.qLen || 6);
   renderRosterEdit();
@@ -1075,8 +1081,8 @@ async function prepareShare(g) {
   return url;
 }
 function shareTextOf(g, url) {
-  const head = (g.ownTeam || '自チーム') + ' vs ' + (g.opponent || '相手') +
-    (g.title ? '（' + g.title + '）' : '');
+  const team = gameTeamLabel(g);
+  const head = team ? team + (g.title ? '（' + g.title + '）' : '') : gameHeadLabel(g);
   return head + ' の動画コメントです。\nアプリで開くと、コメント一覧から場面へ飛べます。\n' + url;
 }
 async function shareLink() {
@@ -1459,8 +1465,6 @@ function init() {
     const g = game(); if (!g) return;
     g.date = document.getElementById('cfgDate').value || g.date;
     g.title = document.getElementById('cfgTitle').value.trim();
-    g.ownTeam = document.getElementById('cfgOwn').value.trim();
-    g.opponent = document.getElementById('cfgOpp').value.trim();
     g.venue = document.getElementById('cfgVenue').value.trim();
     const ql = parseInt(document.getElementById('cfgQLen').value, 10);
     if (ql && ql !== g.qLen) { g.qLen = ql; if (g.clock.q === 1 && !g.events.length) g.clock.remain = ql * 60; }
