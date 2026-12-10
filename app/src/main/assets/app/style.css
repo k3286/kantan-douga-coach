@@ -229,20 +229,21 @@ button.info-link { cursor:pointer; font-family:inherit; }
 
 /* 横向き：左に動画を大きく（約7割）、右にコメント一覧（約3割・スクロール） */
 @media (orientation:landscape) and (min-width:640px) {
-  .appbar { padding:6px 12px 5px; }
-  .appbar .ttl { font-size:16px; }
+  .appbar { padding:2px 10px; }
+  .appbar .ttl { font-size:14px; line-height:1.25; }
   .appbar .sub { display:none; }
-  .tabs button { padding:7px 0; }
+  .btn-back { padding:2px 10px; font-size:12px; }
+  .tabs button { padding:4px 0; font-size:14px; }
   .tabpanel { padding-bottom:12px; }
   .panel { padding:8px 10px 2px; }
   .panel h3 { margin-bottom:5px; }
   #tab-video .vgrid { display:grid; grid-template-columns:7fr 3fr; gap:0 10px; align-items:start; }
-  #tab-video .vmain { display:block; position:sticky; top:38px; min-width:0; }
-  #tab-video .vside { display:block; position:sticky; top:38px; max-height:calc(100vh - 44px); overflow-y:auto; min-width:0; }
+  #tab-video .vmain { display:block; position:sticky; top:28px; min-width:0; }
+  #tab-video .vside { display:block; position:sticky; top:28px; max-height:calc(100vh - 32px); overflow-y:auto; min-width:0; }
   #tab-video .vplayer { position:relative; box-shadow:none; padding-top:6px; }
   #tab-video .vplayer h3 { display:none; }
   #tab-video .player-wrap { margin-bottom:6px; }
-  #tab-video .player-wrap .pframe { padding-top:min(56.25%, calc(100vh - 108px)); }
+  #tab-video .player-wrap .pframe { padding-top:min(56.25%, calc(100vh - 82px)); }
   /* 止めてコメント：動画の右下に半透明で小さめに重ねる（案1） */
   #tab-video .vplayer .row-btns { position:absolute; right:16px; bottom:14px; margin:0; z-index:5; }
   #tab-video .vplayer .btn-main { flex:none; padding:8px 14px; font-size:14px; background:rgba(26,28,83,.78); border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.35); }
@@ -250,4 +251,20 @@ button.info-link { cursor:pointer; font-family:inherit; }
   .moment-row { padding:6px 8px; margin-bottom:5px; gap:5px; }
   .moment-row .vlink { white-space:nowrap; }
   .moment-row .cbtn, .moment-row .jump { padding:4px 7px; white-space:nowrap; }
+  /* コメント入力パネルは右カラムに収め、キーボードが出ても入力・送信に届くようにする */
+  #tab-video .ithread-panel { margin:4px 0; padding:6px; }
+  #tab-video .ithread-panel .thread-head { padding:7px 8px; }
+  #tab-video .ithread-panel .thread-head .mt { font-size:13px; min-width:0; }
+  #tab-video .ithread-panel .thread-list { max-height:110px; overflow-y:auto; }
+  #tab-video .ithread-panel .empty { padding:8px 4px; }
+  #tab-video .title-edit .ititle { min-width:0; }
+  #tab-video .title-edit .btn-mini { flex:none; white-space:nowrap; padding:5px 8px; }
+  #tab-video .stamps { flex-wrap:wrap; }
+  #tab-video .inrow input { min-width:0; }
+  #tab-video .btn-send, #tab-video .btn-mic { flex:none; }
+  /* 右カラムのコメントカード：タイトルを横に流し、ボタンは下段へ */
+  #tab-video .moment-row { flex-wrap:wrap; }
+  #tab-video .moment-row .lb { flex:1 1 calc(100% - 52px); min-width:0; word-break:normal; overflow-wrap:anywhere; }
+  #tab-video .moment-row .mvlabel { display:block; }
+  #tab-video .moment-row .cbtn { margin-left:auto; }
 }
