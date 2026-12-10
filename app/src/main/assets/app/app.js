@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '30.0';
-const APP_VERSION_CODE = 30;
+const APP_VERSION = '31.0';
+const APP_VERSION_CODE = 31;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -29,6 +29,8 @@ function loadDB() {
 function saveDB() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch (e) { /* ignore */ }
 }
+/* 試合を変更したら更新時刻を進めて保存する（共有・マージの新旧判定に使う） */
+function touchGame(g) { g.updatedAt = new Date().toISOString(); saveDB(); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function game() { return DB.games.find(g => g.id === curGameId) || null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -259,7 +261,7 @@ function bindEvRows(root, g) {
   for (const b of root.querySelectorAll('[data-del]')) b.addEventListener('click', () => {
     if (!confirm('この記録を削除しますか？')) return;
     g.events = g.events.filter(e => e.id !== b.dataset.del);
-    g.updatedAt = new Date().toISOString(); saveDB(); renderRecord();
+    touchGame(g); renderRecord();
   });
   for (const b of root.querySelectorAll('[data-jump]')) b.addEventListener('click', () => {
     const e = g.events.find(x => x.id === b.dataset.jump);
@@ -275,7 +277,7 @@ function addEvent(partial) {
     team: 'own', no: null, type: '', made: false, dir: null
   }, partial);
   g.events.push(e);
-  g.updatedAt = new Date().toISOString(); saveDB(); renderRecord();
+  touchGame(g); renderRecord();
 }
 
 /* ---------- スタッツ画面 ---------- */
@@ -442,6 +444,11 @@ let ytVideoId = null;  // プレーヤーで実際に再生中の動画ID
 let ytPlaylistError = null; // プレイリストを読み込めなかった理由（案内文）
 let ytPlaylistTimer = null; // 一覧が来ないまま止まらないための見張り
 const PLAYLIST_LOAD_NOTE = 'プレイリストを読み込めませんでした。YouTube側でプレイリストと動画が「公開」か「限定公開」になっているか確認してください（「非公開」だとアプリでは見られません）。直したら、URLをもう一度保存してください。';
+/* プレーヤーを組み直す前に再生状態を初期化する */
+function resetPlayerState() {
+  ytFrameKey = null; ytTime = null; ytState = null; ytVideoId = null;
+  ytPlaylistError = null; clearPlaylistWatch();
+}
 function clearPlaylistWatch() {
   if (ytPlaylistTimer) { clearTimeout(ytPlaylistTimer); ytPlaylistTimer = null; }
 }
@@ -468,7 +475,7 @@ function setupPlayer(g, opts) {
   // プレーヤーページから一覧（動画ID）を受け取る
   const useList = !opts.forceSingle && v.playlistId && !v.videos.length;
   if (!cur && !useList) {
-    ytFrameKey = null; ytTime = null; ytState = null; ytVideoId = null; ytPlaylistError = null; clearPlaylistWatch(); renderSceneBtn();
+    resetPlayerState(); renderSceneBtn();
     wrap.innerHTML = '<div class="note">URLを保存すると、ここで動画を再生できます。単体の動画でも、プレイリストでも大丈夫です。</div>';
     return;
   }
@@ -570,7 +577,7 @@ function jumpToVideo(g, vsec, vid) {
 }
 function selectVideo(g, vid) {
   normalizeVideo(g).currentId = vid;
-  g.updatedAt = new Date().toISOString(); saveDB();
+  touchGame(g);
   setupPlayer(g, { forceSingle: true });
   renderVideoList(g); renderMoments(g);
 }
@@ -815,7 +822,7 @@ function renderInlineThread() {
     if (!g.sceneTitles) g.sceneTitles = {};
     const skey = sceneKey(inlineCtx.vid, inlineCtx.vsec);
     if (v) g.sceneTitles[skey] = v; else { delete g.sceneTitles[skey]; delete g.sceneTitles[String(inlineCtx.vsec)]; }
-    g.updatedAt = new Date().toISOString(); saveDB();
+    touchGame(g);
     renderInlineThread();
     rerenderListPreservingPanel(document.getElementById('momentList'), () => renderMoments(g));
     toast('タイトルを保存しました');
@@ -880,7 +887,7 @@ function postInlineComment() {
     vid: inlineCtx.vid || null
   };
   g.comments.push(posted);
-  g.updatedAt = new Date().toISOString(); saveDB();
+  touchGame(g);
   inlStamp = null; inlReplyTo = null;
   renderInlineThread();
   /* 画面全体は描き直さず、変わった件数の表示だけをその場で直す */
@@ -937,11 +944,6 @@ function shareHash(str) {
     h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
   }
   return h1.toString(36) + h2.toString(36);
-}
-function shareGameKey(g) {
-  const v = normalizeVideo(g);
-  const key = v.playlistId ? 'pl:' + v.playlistId : (currentVideoId(g) || '');
-  return 'sh' + shareHash([key, g.date || '', g.title || '', g.ownTeam || '', g.opponent || ''].join('|'));
 }
 function buildSharePayload(g) {
   const authors = [];
@@ -1154,8 +1156,8 @@ window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, is
 
 /* ---------- 書き出し・取り込み ----------
    現在UIから届くのはホームのバックアップ書き出し・取り込みと、
-   コメントのリンク/QR共有（上の節）。試合単位の exportGame は
-   v17 で共有廃止に伴い dormant（importData は共有取り込みとバックアップ復元で使う）。 */
+   コメントのリンク/QR共有（上の節）。importData は共有取り込みと
+   バックアップ復元の両方で使う（旧版の試合単位ファイルも取り込める）。 */
 function b64encode(str) { return btoa(unescape(encodeURIComponent(str))); }
 function shareOrSaveFile(name, json, share) {
   const b64 = b64encode(json);
@@ -1165,14 +1167,6 @@ function shareOrSaveFile(name, json, share) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
-function gameFileName(g) {
-  const base = 'coach_' + (g.date || '') + '_' + (g.opponent || 'game');
-  return base.replace(/[\\/:*?"<>|\s]+/g, '_') + '.json';
-}
-function exportGame(g, share) { // dormant（v17〜、呼び出し元なし）
-  const payload = { kind: 'kantan-douga-coach-game', ver: 1, exportedAt: new Date().toISOString(), game: g };
-  shareOrSaveFile(gameFileName(g), JSON.stringify(payload), share);
 }
 /* 取り込み先の試合を探す。同じ試合IDがあればそれを、無ければ
    同じ動画（同じ動画ID）の試合があればその試合をマージ先にする
@@ -1534,7 +1528,7 @@ function init() {
   });
   document.getElementById('btnUndo').addEventListener('click', () => {
     const g = game(); if (!g || !g.events.length) return;
-    g.events.pop(); g.updatedAt = new Date().toISOString(); saveDB(); renderRecord(); toast('1つ戻しました');
+    g.events.pop(); touchGame(g); renderRecord(); toast('1つ戻しました');
   });
   document.getElementById('btnNextQ').addEventListener('click', () => {
     const g = game(); if (!g) return;
@@ -1546,7 +1540,7 @@ function init() {
     if (!g.finished && !confirm('試合終了にしますか？')) return;
     g.finished = !g.finished;
     if (g.finished) { g.clock.running = false; }
-    g.updatedAt = new Date().toISOString(); saveDB(); renderGameHead(); renderRecord();
+    touchGame(g); renderGameHead(); renderRecord();
   });
 
   /* 動画 */
@@ -1566,8 +1560,8 @@ function init() {
       videos: sameList ? before.videos : [],
       currentId: parsed.videoId || (sameList ? before.currentId : null)
     };
-    ytFrameKey = null; ytVideoId = null; ytTime = null; ytState = null; ytPlaylistError = null; clearPlaylistWatch();
-    g.updatedAt = new Date().toISOString(); saveDB(); renderVideo();
+    resetPlayerState();
+    touchGame(g); renderVideo();
     toast(parsed.playlistId ? 'プレイリストを保存しました' : '動画URLを保存しました');
   });
   document.getElementById('btnVideoOpen').addEventListener('click', () => {
@@ -1607,7 +1601,7 @@ function init() {
     g.venue = document.getElementById('cfgVenue').value.trim();
     const ql = parseInt(document.getElementById('cfgQLen').value, 10);
     if (ql && ql !== g.qLen) { g.qLen = ql; if (g.clock.q === 1 && !g.events.length) g.clock.remain = ql * 60; }
-    g.updatedAt = new Date().toISOString(); saveDB(); renderGameHead(); toast('保存しました');
+    touchGame(g); renderGameHead(); toast('保存しました');
   });
   document.getElementById('btnRosterAdd').addEventListener('click', () => {
     const g = game(); g.roster.push({ no: '', name: '' }); saveDB(); renderRosterEdit();
