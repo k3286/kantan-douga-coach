@@ -23,9 +23,17 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 
 /* 更新のお知らせバナー */
 .update-banner { display:flex; align-items:center; gap:10px; background:#1a1c53; color:#fff; padding:8px 12px; font-size:14px; }
-.update-banner-msg { flex:1; min-width:0; }
-.update-banner-btn { background:#e07b26; color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:14px; font-weight:800; white-space:nowrap; }
-.update-banner-close { background:transparent; color:#fff; border:none; font-size:20px; line-height:1; padding:6px 8px; }
+.update-banner-msg { flex:1; }
+.update-banner-btn { background:#f60; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:14px; cursor:pointer; white-space:nowrap; }
+.update-banner-close { background:transparent; color:#fff; border:none; font-size:18px; line-height:1; cursor:pointer; padding:4px 6px; }
+
+/* 設定タブ：アプリ情報の行リスト（スコアシートアプリと同じUI） */
+.info-list { background:#fff; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,.12); overflow:hidden; }
+.info-row { display:flex; justify-content:space-between; align-items:center; width:100%; padding:13px 12px; font-size:14px; color:#222; background:none; border:none; border-bottom:1px solid #eee; text-align:left; }
+.info-row:last-child { border-bottom:none; }
+button.info-link { cursor:pointer; font-family:inherit; }
+.info-val { color:#888; }
+.info-chev { color:#bbb; font-size:16px; }
 
 /* home */
 .home-actions { display:flex; padding:14px; }

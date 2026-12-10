@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '29.0';
-const APP_VERSION_CODE = 29;
+const APP_VERSION = '30.0';
+const APP_VERSION_CODE = 30;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -1411,6 +1411,21 @@ function wireBgSettings() {
 }
 window.__bg = { applyBg, BG_KEY, get setting() { return bgSetting; } };
 
+/* ---------- 設定タブ：アプリ情報（バージョン表示と外部リンク） ----------
+   スコアシートアプリの設定タブ「アプリ情報」と同じ構成・文言にそろえる。 */
+const HELP_URL = 'https://k3286.github.io/kantan-douga-coach/help.html';
+const PRIVACY_URL = 'https://k3286.github.io/kantan-douga-coach/privacy-policy.html';
+const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform';
+function wireSettingsInfo() {
+  const v = document.getElementById('settingsVersion');
+  if (v) v.textContent = APP_VERSION;
+  const links = [['linkHelp', HELP_URL], ['linkPrivacy', PRIVACY_URL], ['linkFeedback', FEEDBACK_URL]];
+  for (const [id, url] of links) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', () => openExternal(url));
+  }
+}
+
 /* ---------- 更新のお知らせ ----------
    公開中のバージョン情報ファイル（GitHub Pages の docs/version.json）を取得し、
    自分より新しい版があればバナーを出す。取得はこの確認だけに使い、
@@ -1575,13 +1590,7 @@ function init() {
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
 
-  /* このアプリについて（設定タブ：使い方・バージョン・プライバシーポリシー） */
-  const appVer = document.getElementById('appVersion');
-  if (appVer) appVer.textContent = APP_VERSION;
-  document.getElementById('btnHelpOpen').addEventListener('click', () =>
-    openExternal('https://k3286.github.io/kantan-douga-coach/help.html'));
-  document.getElementById('btnPrivacyOpen').addEventListener('click', () =>
-    openExternal('https://k3286.github.io/kantan-douga-coach/privacy-policy.html'));
+  wireSettingsInfo();
 
   document.getElementById('btnShareLink').addEventListener('click', shareLink);
   document.getElementById('btnShareQr').addEventListener('click', showShareQr);
