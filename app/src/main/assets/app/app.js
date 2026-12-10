@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '33.0';
-const APP_VERSION_CODE = 33;
+const APP_VERSION = '34.0';
+const APP_VERSION_CODE = 34;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -750,11 +750,34 @@ function toggleInlineThread(anchor, anchorKey, ctx) {
   if (inlinePanel && inlinePanel.isConnected && inlineCtx && ctxKey(inlineCtx) === ctxKey(ctx)) { closeInlineThread(); return; }
   openInlineThread(anchor, anchorKey, ctx);
 }
+/* 横向きでは、動画側（左）ではなく右カラムのコメント一覧の先頭にパネルを開く。
+   左に開くとキーボードで入力欄・送信ボタンが隠れてしまうため。 */
+function isLandscapeVideo() {
+  return window.matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
+}
+function placeInlinePanel(anchor, panel) {
+  const scene = document.getElementById('scenePanel');
+  if (isLandscapeVideo() && scene && anchor.closest('#tab-video') && !anchor.closest('.vside')) {
+    scene.querySelector('h3').after(panel);
+  } else {
+    anchor.after(panel);
+  }
+}
+/* 回転したら、開いているパネルを正しいカラムへ移す（同じ場所なら触らない＝入力中のフォーカスを守る） */
+window.addEventListener('resize', () => {
+  if (!inlinePanel || !inlinePanel.isConnected || !inlineAnchorKey) return;
+  const inSide = !!inlinePanel.closest('.vside');
+  const anchor = anchorByKey(inlineAnchorKey);
+  if (!anchor) return;
+  const anchorInSide = !!anchor.closest('.vside');
+  if (isLandscapeVideo() && !inSide && !anchorInSide && anchor.closest('#tab-video')) placeInlinePanel(anchor, inlinePanel);
+  else if (!isLandscapeVideo() && inSide && !anchorInSide) placeInlinePanel(anchor, inlinePanel);
+});
 function openInlineThread(anchor, anchorKey, ctx) {
   if (!anchor) return;
   const panel = threadPanelEl();
   inlineCtx = ctx; inlineAnchorKey = anchorKey; inlStamp = null; inlReplyTo = null;
-  anchor.after(panel);
+  placeInlinePanel(anchor, panel);
   renderInlineThread();
 }
 /* 一覧だけを描き直すとき、開いているパネルは外して同じ行の下へ戻す（画面がガタつかないように） */
@@ -764,7 +787,7 @@ function rerenderListPreservingPanel(listEl, renderFn) {
     inlinePanel.remove();
     renderFn();
     const a = anchorByKey(key);
-    if (a) a.after(inlinePanel); else closeInlineThread();
+    if (a) placeInlinePanel(a, inlinePanel); else closeInlineThread();
   } else {
     renderFn();
   }
@@ -846,6 +869,12 @@ function renderInlineThread() {
     inlStamp = inlStamp === b.dataset.stamp ? null : b.dataset.stamp;
     for (const x of panel.querySelectorAll('.stamp')) x.classList.toggle('sel', x.dataset.stamp === inlStamp);
   });
+  for (const inp of panel.querySelectorAll('.ititle, .itext')) {
+    inp.addEventListener('focus', () => {
+      if (!isLandscapeVideo()) return;
+      setTimeout(() => inp.scrollIntoView({ block: 'nearest' }), 350);
+    });
+  }
   document.getElementById('inlSend').addEventListener('click', postInlineComment);
   document.getElementById('inlMic').addEventListener('click', startCommentVoice);
 }
