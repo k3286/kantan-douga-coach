@@ -14,21 +14,63 @@
     <div class="ttl">かんたん動画コーチ</div>
     <div class="sub">動画にコメントして、選手に伝える</div>
   </header>
-  <div class="home-actions">
-    <button id="btnNewGame" class="btn-main">＋ 新しい試合</button>
+  <nav class="tabs" id="homeTabs">
+    <button data-htab="games" class="on">試合一覧</button>
+    <button data-htab="settings">設定</button>
+  </nav>
+  <div id="htab-games" class="tabpanel">
+    <div class="home-actions">
+      <button id="btnNewGame" class="btn-main">＋ 新しい試合</button>
+    </div>
+    <div id="gameList" class="game-list"></div>
   </div>
-  <div id="gameList" class="game-list"></div>
-  <div class="home-foot">
-    <div class="foot-row">
-      <label>コメントの表示名</label>
-      <input id="authorName" type="text" placeholder="例：監督">
-      <button id="btnAuthorSave" class="btn-mini">保存</button>
+  <div id="htab-settings" class="tabpanel hidden">
+    <div class="panel">
+      <h3>コメントの表示名</h3>
+      <div class="foot-row">
+        <input id="authorName" type="text" placeholder="例：監督">
+        <button id="btnAuthorSave" class="btn-mini">保存</button>
+      </div>
     </div>
-    <div class="foot-row">
-      <button id="btnBackupExport" class="btn-sub flex1">全データを書き出す</button>
-      <button id="btnBackupImport" class="btn-sub flex1">バックアップを取り込む</button>
+    <div class="panel">
+      <h3>画面・背景</h3>
+      <p class="note">変えるのは、画面いちばん後ろの背景だけです。写真を選んだ場合は、白をうっすら重ねて文字を読みやすくします。背景の設定はこの端末だけに保存され、バックアップには入りません。</p>
+      <div class="bg-swatches" id="bgSwatches">
+        <button type="button" class="bg-swatch" data-bg="default" style="background:#f7f5f0">デフォルト</button>
+        <button type="button" class="bg-swatch" data-bg="#ffffff" style="background:#ffffff">白</button>
+        <button type="button" class="bg-swatch" data-bg="#eceff1" style="background:#eceff1">薄グレー</button>
+        <button type="button" class="bg-swatch" data-bg="#e3f2fd" style="background:#e3f2fd">薄ブルー</button>
+        <button type="button" class="bg-swatch" data-bg="#e8f5e9" style="background:#e8f5e9">薄グリーン</button>
+        <button type="button" class="bg-swatch" data-bg="#fff3e0" style="background:#fff3e0">薄オレンジ</button>
+        <button type="button" class="bg-swatch" data-bg="#fce4ec" style="background:#fce4ec">薄ピンク</button>
+      </div>
+      <div class="row-btns">
+        <button id="btnBgPick" type="button" class="btn-sub flex1">🖼 写真から選ぶ</button>
+        <button id="btnBgReset" type="button" class="btn-sub flex1">背景をリセット</button>
+      </div>
+      <input type="file" id="bgFileInput" accept="image/*" class="hidden">
+      <label class="bg-slider">写真の白かぶせ
+        <input type="range" id="bgOverlay" min="60" max="97" step="1" value="85">
+        <span id="bgOverlayVal">85%</span>
+      </label>
+      <p class="note" id="bgStatus"></p>
     </div>
-    <p class="note">データはこの端末の中に保存されます。大事な試合は「全データを書き出す」で保管してください。</p>
+    <div class="panel">
+      <h3>バックアップ</h3>
+      <div class="row-btns">
+        <button id="btnBackupExport" class="btn-sub flex1">全データを書き出す</button>
+        <button id="btnBackupImport" class="btn-sub flex1">バックアップを取り込む</button>
+      </div>
+      <p class="note">データはこの端末の中に保存されます。大事な試合は「全データを書き出す」で保管してください。</p>
+    </div>
+    <div class="panel">
+      <h3>このアプリについて</h3>
+      <p class="note">かんたん動画コーチ　バージョン <span id="appVersion"></span></p>
+      <div class="row-btns">
+        <button id="btnHelpOpen" class="btn-sub flex1">使い方</button>
+        <button id="btnPrivacyOpen" class="btn-sub flex1">プライバシーポリシー</button>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -189,14 +231,6 @@
         <button id="btnRosterAdd" class="btn-sub flex1">＋ 選手を追加</button>
         <button id="btnRosterLibLoad" class="btn-sub flex1">保存した名簿を読む</button>
         <button id="btnRosterLibSave" class="btn-sub flex1">この名簿を保存</button>
-      </div>
-    </div>
-    <div class="panel">
-      <h3>このアプリについて</h3>
-      <p class="note">かんたん動画コーチ　バージョン <span id="appVersion"></span></p>
-      <div class="row-btns">
-        <button id="btnHelpOpen" class="btn-sub flex1">使い方</button>
-        <button id="btnPrivacyOpen" class="btn-sub flex1">プライバシーポリシー</button>
       </div>
     </div>
     <div class="panel danger">

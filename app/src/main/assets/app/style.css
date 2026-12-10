@@ -37,7 +37,6 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .game-card .gs { font-size:13px; font-weight:700; color:#1a1c53; margin-top:2px; }
 .game-card .badge { display:inline-block; background:#fdf1e3; color:#b05e00; font-size:11px; font-weight:800; border-radius:999px; padding:2px 8px; margin-left:6px; }
 .empty { text-align:center; color:#8a887e; padding:28px 10px; font-size:14px; line-height:1.7; }
-.home-foot { padding:16px 14px 30px; }
 .foot-row { display:flex; gap:8px; align-items:center; margin-bottom:9px; }
 .foot-row label { font-size:13px; font-weight:700; color:#6b695f; flex:none; }
 .foot-row input { flex:1; min-width:0; }
@@ -211,3 +210,11 @@ input:focus, select:focus { outline:2px solid #1f5fa8; }
 .video-row .vname { display:block; font-size:14px; font-weight:700; color:#26273a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .video-row .vcc { display:block; font-size:12px; color:#8a887e; margin-top:2px; }
 .mvlabel { font-size:12px; font-weight:800; color:#1f5fa8; }
+
+/* 背景カスタマイズ（設定タブ） */
+.bg-swatches { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.bg-swatch { min-height:44px; padding:8px 12px; border:1.5px solid #cfccc2; border-radius:12px; font-size:13px; font-weight:700; color:#3c3d4a; }
+.bg-swatch.selected { outline:3px solid #e07b26; outline-offset:1px; }
+.bg-slider { display:flex; align-items:center; gap:10px; margin-top:14px; font-size:13px; font-weight:700; color:#6b695f; }
+.bg-slider input[type="range"] { flex:1; min-width:0; padding:0; border:none; }
+.bg-slider span { min-width:42px; text-align:right; }

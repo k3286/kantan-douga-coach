@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '28.0';
-const APP_VERSION_CODE = 28;
+const APP_VERSION = '29.0';
+const APP_VERSION_CODE = 29;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -148,6 +148,18 @@ function switchTab(tab) {
   if (tab === 'stats') renderStats();
   if (tab === 'video') renderVideo();
   if (tab === 'config') renderConfig();
+}
+
+/* ホームの設定タブは試合が無くても常時使える（使い方・ポリシー・
+   バージョン・背景・バックアップへの入口）。 */
+let homeTab = 'games';
+function switchHomeTab(tab) {
+  homeTab = tab;
+  for (const b of document.querySelectorAll('#homeTabs button')) b.classList.toggle('on', b.dataset.htab === tab);
+  for (const t of ['games', 'settings']) {
+    document.getElementById('htab-' + t).classList.toggle('hidden', t !== tab);
+  }
+  window.scrollTo(0, 0);
 }
 
 /* ---------- ホーム ---------- */
@@ -1285,6 +1297,120 @@ function pickImportFile() {
 }
 
 
+/* ---------- 背景のカスタマイズ（一番後ろの背景だけ） ----------
+   スコアシートアプリと同じ仕様：色プリセット／端末の写真＋白かぶせ
+   （60〜97%、既定85%）。設定は専用キーで端末内にだけ保存し、
+   全データのバックアップ（DB）には含めない。 */
+const BG_KEY = 'kantan-douga-coach-bg-v1';
+let bgSetting = { kind: 'default', color: '', data: '', overlay: 85 };
+try {
+  const bgParsed = JSON.parse(localStorage.getItem(BG_KEY) || 'null');
+  if (bgParsed && (bgParsed.kind === 'color' || bgParsed.kind === 'image')) {
+    bgSetting = {
+      kind: bgParsed.kind,
+      color: bgParsed.color || '',
+      data: bgParsed.data || '',
+      overlay: Math.min(97, Math.max(60, Number(bgParsed.overlay) || 85))
+    };
+  }
+} catch (e) { /* ignore */ }
+function saveBgSetting() {
+  try { localStorage.setItem(BG_KEY, JSON.stringify(bgSetting)); } catch (e) { /* ignore */ }
+}
+function applyBg() {
+  const b = document.body;
+  if (!b) return;
+  b.style.backgroundImage = '';
+  b.style.backgroundColor = '';
+  b.style.backgroundSize = '';
+  b.style.backgroundPosition = '';
+  b.style.backgroundRepeat = '';
+  b.style.backgroundAttachment = '';
+  if (bgSetting.kind === 'color' && bgSetting.color) {
+    b.style.backgroundColor = bgSetting.color;
+  } else if (bgSetting.kind === 'image' && bgSetting.data) {
+    const a = bgSetting.overlay / 100;
+    b.style.backgroundColor = '#f7f5f0';
+    b.style.backgroundImage = 'linear-gradient(rgba(255,255,255,' + a + '), rgba(255,255,255,' + a + ')), url("' + bgSetting.data + '")';
+    b.style.backgroundSize = 'cover';
+    b.style.backgroundPosition = 'center center';
+    b.style.backgroundRepeat = 'no-repeat';
+    b.style.backgroundAttachment = 'fixed';
+  }
+  for (const sw of document.querySelectorAll('.bg-swatch')) {
+    const v = sw.getAttribute('data-bg');
+    const on = (bgSetting.kind === 'default' && v === 'default') ||
+               (bgSetting.kind === 'color' && v === bgSetting.color);
+    sw.classList.toggle('selected', on);
+  }
+  const ov = document.getElementById('bgOverlay');
+  if (ov) ov.value = bgSetting.overlay;
+  const ovv = document.getElementById('bgOverlayVal');
+  if (ovv) ovv.textContent = bgSetting.overlay + '%';
+  const st = document.getElementById('bgStatus');
+  if (st) {
+    st.textContent = '現在の背景：' + (bgSetting.kind === 'image' ? '写真（白かぶせ ' + bgSetting.overlay + '%）'
+      : bgSetting.kind === 'color' ? '色（' + bgSetting.color + '）' : 'デフォルト');
+  }
+}
+window.__bgPicked = function (dataUrl) {
+  if (!dataUrl) return;
+  bgSetting = { kind: 'image', color: '', data: dataUrl, overlay: bgSetting.overlay || 85 };
+  saveBgSetting();
+  applyBg();
+};
+function wireBgSettings() {
+  const sw = document.getElementById('bgSwatches');
+  if (sw) sw.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('.bg-swatch') : null;
+    if (!btn) return;
+    const v = btn.getAttribute('data-bg');
+    bgSetting = v === 'default'
+      ? { kind: 'default', color: '', data: '', overlay: bgSetting.overlay || 85 }
+      : { kind: 'color', color: v, data: '', overlay: bgSetting.overlay || 85 };
+    saveBgSetting();
+    applyBg();
+  });
+  const pick = document.getElementById('btnBgPick');
+  const fileInput = document.getElementById('bgFileInput');
+  if (pick) pick.addEventListener('click', () => {
+    if (window.AndroidBg && AndroidBg.pickImage) AndroidBg.pickImage();
+    else if (fileInput) fileInput.click();
+  });
+  if (fileInput) fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1080 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      window.__bgPicked(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  });
+  const reset = document.getElementById('btnBgReset');
+  if (reset) reset.addEventListener('click', () => {
+    bgSetting = { kind: 'default', color: '', data: '', overlay: 85 };
+    saveBgSetting();
+    applyBg();
+  });
+  const ov = document.getElementById('bgOverlay');
+  if (ov) ov.addEventListener('input', () => {
+    bgSetting.overlay = Math.min(97, Math.max(60, Number(ov.value) || 85));
+    saveBgSetting();
+    applyBg();
+  });
+  applyBg();
+}
+window.__bg = { applyBg, BG_KEY, get setting() { return bgSetting; } };
+
 /* ---------- 更新のお知らせ ----------
    公開中のバージョン情報ファイル（GitHub Pages の docs/version.json）を取得し、
    自分より新しい版があればバナーを出す。取得はこの確認だけに使い、
@@ -1344,6 +1470,10 @@ window.addEventListener('load', () => { setTimeout(checkForUpdate, 1500); });
 /* ---------- イベント配線 ---------- */
 function init() {
   renderHome();
+  for (const b of document.querySelectorAll('#homeTabs button')) {
+    b.addEventListener('click', () => switchHomeTab(b.dataset.htab));
+  }
+  wireBgSettings();
   document.getElementById('btnNewGame').addEventListener('click', () => {
     const g = newGame();
     openGame(g.id); switchTab('config');
