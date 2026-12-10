@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '31.0';
-const APP_VERSION_CODE = 31;
+const APP_VERSION = '32.0';
+const APP_VERSION_CODE = 32;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -361,6 +361,11 @@ function renderPlayer() {
    プレイリスト（playlist?list= / watch?v=...&list=）の両方を受け付ける。
    試合データの video は {url, playlistId, videos:[{id,title}], currentId}。
    プレイリストの動画一覧は、プレーヤーページが知らせてきたものを保存する。 */
+/* YouTubeの動画IDは英数字・「-」・「_」で、「-」や「_」で始まることもある。
+   判定はこの1か所に集約する（場所ごとに違うと、共有取り込みで動画が
+   落ちてコメントの対応が1個ずれる不具合になる。v32で修正） */
+const YT_VIDEO_ID_RE = /^[\w-]{6,}$/;
+function isYtVideoId(id) { return YT_VIDEO_ID_RE.test(id || ''); }
 function parseYtUrl(url) {
   const out = { videoId: null, playlistId: null };
   if (!url) return out;
@@ -373,7 +378,7 @@ function parseYtUrl(url) {
     const list = u.searchParams.get('list');
     if (list && /^[\w-]{8,}$/.test(list)) out.playlistId = list;
     const v = u.searchParams.get('v');
-    if (v && /^[\w-]{6,}$/.test(v)) out.videoId = v;
+    if (isYtVideoId(v)) out.videoId = v;
     if (!out.videoId) {
       const m = u.pathname.match(/\/(?:shorts|live|embed)\/([\w-]{6,})/);
       if (m) out.videoId = m[1];
@@ -400,7 +405,7 @@ function normalizeVideo(g) {
   if (!Array.isArray(g.video.videos)) g.video.videos = [];
   // 既存のオブジェクトは作り直さない。作り直すと、非同期でタイトルを
   // 取得中の処理が古いオブジェクトへ書いてしまい、タイトルが残らない
-  g.video.videos = g.video.videos.filter(v => v && /^[\w-]{6,}$/.test(v.id || ''));
+  g.video.videos = g.video.videos.filter(v => v && isYtVideoId(v.id));
   for (const v of g.video.videos) if (typeof v.title !== 'string') v.title = v.title || '';
   if (!g.video.currentId) g.video.currentId = parsed.videoId || (g.video.videos[0] && g.video.videos[0].id) || null;
   return g.video;
@@ -517,7 +522,7 @@ function onPlaylistKnown(g, listId, ids, curId) {
   const v = normalizeVideo(g);
   if (!listId || v.playlistId !== listId || !Array.isArray(ids) || !ids.length) return;
   const known = new Map(v.videos.map(x => [x.id, x]));
-  const merged = ids.filter(id => /^[\w-]{6,}$/.test(id)).map(id => known.get(id) || { id, title: '' });
+  const merged = ids.filter(id => isYtVideoId(id)).map(id => known.get(id) || { id, title: '' });
   if (!merged.length) return;
   const changed = JSON.stringify(merged.map(x => x.id)) !== JSON.stringify(v.videos.map(x => x.id));
   v.videos = merged;
@@ -988,10 +993,14 @@ function buildSharePayload(g) {
 function payloadToGame(p) {
   if (!p || p.v !== 1 || !Array.isArray(p.g)) throw new Error('bad payload');
   const [date, title, ownTeam, opponent, venue, vid, sceneTitles, finished, playlistId, videoArr, currentId] = p.g;
-  const videos = (videoArr || []).filter(v => Array.isArray(v) && /^\w[\w-]{5,}$/.test(v[0] || ''))
-    .map(v => ({ id: v[0], title: v[1] || '' }));
+  // コメント・記録は動画を「番号」で指しているので、並びを詰めない。
+  // 読めない動画があってもその場所は空けておき、後ろがずれないようにする
+  const videoSlots = (videoArr || []).map(v =>
+    (Array.isArray(v) && isYtVideoId(v[0])) ? { id: v[0], title: v[1] || '' } : null);
+  const videos = videoSlots.filter(Boolean);
   if (!videos.length && vid) videos.push({ id: vid, title: '' });
-  const vidAt = (i) => (typeof i === 'number' && videos[i]) ? videos[i].id : (vid || (videos[0] && videos[0].id) || null);
+  const vidAt = (i) => (typeof i === 'number' && videoSlots[i]) ? videoSlots[i].id
+    : (vid || (videos[0] && videos[0].id) || null);
   const base = { date, title, ownTeam, opponent };
   const gid = 'sh' + shareHash([(playlistId ? 'pl:' + playlistId : (vid || '')), date || '', title || '', ownTeam || '', opponent || ''].join('|'));
   const events = (p.e || []).map((e, i) => ({
