@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '32.0';
-const APP_VERSION_CODE = 32;
+const APP_VERSION = '33.0';
+const APP_VERSION_CODE = 33;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -233,7 +233,7 @@ function renderRecord() {
   const court = onCourt(g);
   const chips = document.getElementById('playerChips');
   if (!g.roster.length) {
-    chips.innerHTML = '<div class="note">名簿が未登録です。「設定」タブで選手を登録してください。</div>';
+    chips.innerHTML = '<div class="note">名簿が未登録です。「試合情報」タブで選手を登録してください。</div>';
   } else {
     chips.innerHTML = g.roster.map(p =>
       '<button class="pchip' + (selPlayer === p.no ? ' on' : '') + '" data-no="' + esc(p.no) + '">' + esc(p.no) +
@@ -906,7 +906,7 @@ function postInlineComment() {
   toast('投稿しました');
 }
 
-/* ---------- 設定画面 ---------- */
+/* ---------- 試合情報タブ ---------- */
 function renderConfig() {
   const g = game(); if (!g) return;
   document.getElementById('cfgDate').value = g.date || '';
@@ -1602,7 +1602,7 @@ function init() {
   /* 選手ページ */
   document.getElementById('btnBackGame').addEventListener('click', () => { showView('view-game'); switchTab('stats'); });
 
-  /* 設定 */
+  /* 試合情報 */
   document.getElementById('btnCfgSave').addEventListener('click', () => {
     const g = game(); if (!g) return;
     g.date = document.getElementById('cfgDate').value || g.date;
