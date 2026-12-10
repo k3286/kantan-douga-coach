@@ -2,9 +2,10 @@ package jp.k3286.kantandougacoach
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
-import android.content.ContentResolver
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,7 +19,6 @@ import android.speech.SpeechRecognizer
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
-import android.app.AlertDialog
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
@@ -26,8 +26,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import org.json.JSONObject
 
 /**
  * かんたん動画コーチ
@@ -455,7 +455,6 @@ class MainActivity : Activity() {
         }
     }
 
-
     /**
      * JavaScript 側の window.AndroidUpdate.openStorePage() から呼ばれ、
      * 更新のお知らせバナーの「Playで更新」で Play ストアのページを開くブリッジ。
@@ -476,7 +475,6 @@ class MainActivity : Activity() {
             }
         }
     }
-
 
     /**
      * JavaScript 側の window.AndroidBg.pickImage() から呼ばれ、写真を1枚選ばせて、
