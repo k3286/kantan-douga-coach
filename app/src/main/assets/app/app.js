@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '35.0';
-const APP_VERSION_CODE = 35;
+const APP_VERSION = '36.0';
+const APP_VERSION_CODE = 36;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -738,12 +738,27 @@ function anchorByKey(key) {
   }
   return null;
 }
+/* 横向きで「止めて、コメント」を押したときだけ、入力パネルを右半分に大きく出す。
+   投稿・閉じる・縦向きに戻ると、小さい枠（右カラム内）へ戻る。 */
+function setPanelPop(on) {
+  if (!inlinePanel) return;
+  const want = !!on && isLandscapeVideo();
+  inlinePanel.classList.toggle('pop', want);
+  if (want) {
+    // 右カラムの中だと帯（タブ）に隠れるため、最前面（body直下）へ出す
+    if (inlinePanel.parentNode !== document.body) document.body.appendChild(inlinePanel);
+  } else if (inlinePanel.parentNode === document.body) {
+    const anchor = anchorByKey(inlineAnchorKey);
+    if (anchor) placeInlinePanel(anchor, inlinePanel); else inlinePanel.remove();
+  }
+}
 function closeInlineThread() {
   if (inlinePanel) inlinePanel.remove();
   inlinePanel = null; inlineCtx = null; inlineAnchorKey = null; inlStamp = null; inlReplyTo = null;
 }
 function closeThreadIfInside(el) {
-  if (inlinePanel && el && el.contains(inlinePanel)) closeInlineThread();
+  if (inlinePanel && inlinePanel.classList.contains('pop')) closeInlineThread();
+  else if (inlinePanel && el && el.contains(inlinePanel)) closeInlineThread();
   else if (inlinePanel && !inlinePanel.isConnected) { inlinePanel = null; inlineCtx = null; inlineAnchorKey = null; inlStamp = null; inlReplyTo = null; }
 }
 function toggleInlineThread(anchor, anchorKey, ctx) {
@@ -765,7 +780,7 @@ function placeInlinePanel(anchor, panel) {
 }
 /* キーボードで見える高さが変わったら --vvh に反映し、入力中の欄と投稿ボタンを見える位置へ寄せる */
 function scrollPanelInputIntoView() {
-  if (!inlinePanel || !inlinePanel.isConnected) return;
+  if (!inlinePanel || !inlinePanel.isConnected || inlinePanel.classList.contains('pop')) return;
   const ae = document.activeElement;
   if (!ae || !inlinePanel.contains(ae)) return;
   const row = inlinePanel.querySelector('.thread-input');
@@ -786,6 +801,7 @@ window.addEventListener('resize', syncVisibleHeight);
 syncVisibleHeight();
 /* 回転したら、開いているパネルを正しいカラムへ移す（同じ場所なら触らない＝入力中のフォーカスを守る） */
 window.addEventListener('resize', () => {
+  if (!isLandscapeVideo()) setPanelPop(false);
   if (!inlinePanel || !inlinePanel.isConnected || !inlineAnchorKey) return;
   const inSide = !!inlinePanel.closest('.vside');
   const anchor = anchorByKey(inlineAnchorKey);
@@ -794,11 +810,12 @@ window.addEventListener('resize', () => {
   if (isLandscapeVideo() && !inSide && !anchorInSide && anchor.closest('#tab-video')) placeInlinePanel(anchor, inlinePanel);
   else if (!isLandscapeVideo() && inSide && !anchorInSide) placeInlinePanel(anchor, inlinePanel);
 });
-function openInlineThread(anchor, anchorKey, ctx) {
+function openInlineThread(anchor, anchorKey, ctx, opts) {
   if (!anchor) return;
   const panel = threadPanelEl();
   inlineCtx = ctx; inlineAnchorKey = anchorKey; inlStamp = null; inlReplyTo = null;
   placeInlinePanel(anchor, panel);
+  setPanelPop(!!(opts && opts.pop));
   renderInlineThread();
 }
 /* 一覧だけを描き直すとき、開いているパネルは外して同じ行の下へ戻す（画面がガタつかないように） */
@@ -946,6 +963,7 @@ function postInlineComment() {
   g.comments.push(posted);
   touchGame(g);
   inlStamp = null; inlReplyTo = null;
+  setPanelPop(false); // 投稿したら大きい表示をやめて、小さい枠に戻る
   renderInlineThread();
   /* 画面全体は描き直さず、変わった件数の表示だけをその場で直す */
   if (inlineCtx.kind === 'scene') {
@@ -1648,7 +1666,7 @@ function init() {
     ytCommand('pauseVideo');
     ytState = 2; renderSceneBtn();
     if (ytTime == null) { toast('止めた位置が取れませんでした。もう一度お試しください'); return; }
-    openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime), vid: ytVideoId || currentVideoId(g) });
+    openInlineThread(document.querySelector('#tab-video .vplayer'), 'v:vplayer', { kind: 'scene', gameId: g.id, vsec: Math.floor(ytTime), vid: ytVideoId || currentVideoId(g) }, { pop: true });
     inlinePanel.querySelector('.itext').focus({ preventScroll: true });
   });
 
