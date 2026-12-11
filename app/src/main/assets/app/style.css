@@ -50,6 +50,7 @@ button.info-link { cursor:pointer; font-family:inherit; }
 .foot-row input { flex:1; min-width:0; }
 
 /* tabs */
+.game-head { display:contents; } /* 縦向きは従来どおり（タブのstickyを保つ）。横向きだけ1行にまとめる */
 .tabs { display:flex; background:#fff; border-bottom:1.5px solid #e0ddd3; position:sticky; top:0; z-index:5; }
 .tabs button { flex:1; background:none; border:none; padding:12px 0; font-size:15px; font-weight:700; color:#8a887e; border-bottom:3px solid transparent; }
 .tabs button.on { color:#1a1c53; border-bottom-color:#e07b26; }
@@ -237,6 +238,18 @@ button.info-link { cursor:pointer; font-family:inherit; }
 
 /* 横向き：左に動画を大きく（約7割）、右にコメント一覧（約3割・スクロール） */
 @media (orientation:landscape) and (min-width:640px) {
+  /* 上部の帯は「一覧＋試合名」とタブを1行にまとめ、映像をその分上まで広げる。
+     帯の高さは --head-h に集約し、映像・右カラム・コメントポップの上端は
+     すべてこの下から始める（ポップがタブ帯に被さって上端が切れるのを防ぐ） */
+  body { --head-h:30px; }
+  body.kb-short { --head-h:0px; }
+  .game-head { display:flex; align-items:stretch; height:var(--head-h); position:sticky; top:0; z-index:60; background:#fff; }
+  #view-game .game-head .appbar { flex:0 1 auto; min-width:0; padding:2px 8px; }
+  #view-game .game-head .appbar .ttl { font-size:13px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .game-head .appbar .sub { display:none; }
+  .game-head .btn-back { padding:2px 9px; font-size:11px; }
+  .game-head .tabs { flex:1 1 0; min-width:0; position:static; }
+  #view-game .game-head .tabs button { padding:2px 0; font-size:13px; }
   .appbar, #view-game .appbar { padding:1px 10px; }
   .appbar .ttl, #view-game .appbar .ttl { font-size:13px; line-height:1.2; }
   .appbar .sub { display:none; }
@@ -245,11 +258,11 @@ button.info-link { cursor:pointer; font-family:inherit; }
   .tabpanel { padding-bottom:12px; }
   .panel { padding:8px 10px 2px; }
   .panel h3 { margin-bottom:5px; }
-  #tab-video .vgrid { display:grid; grid-template-columns:minmax(0,1fr) clamp(240px,30%,320px); gap:0 8px; align-items:start; }
-  #tab-video .vmain { display:block; position:sticky; top:44px; min-width:0; }
-  #tab-video .vside { display:block; position:sticky; top:44px; max-height:calc(var(--vvh, 100vh) - 44px); overflow-y:auto; min-width:0; }
+  #tab-video .vgrid { display:grid; grid-template-columns:minmax(0,1fr) clamp(216px,27%,320px); gap:0 8px; align-items:start; }
+  #tab-video .vmain { display:block; position:sticky; top:var(--head-h); min-width:0; }
+  #tab-video .vside { display:block; position:sticky; top:var(--head-h); max-height:calc(var(--vvh, 100vh) - var(--head-h)); overflow-y:auto; min-width:0; }
   #tab-video .vplayer { position:relative; box-shadow:none; padding:0; }
-  #tab-video .player-wrap { margin:0 auto; width:min(100%, calc((var(--vvh, 100vh) - 48px) * 1.7778)); }
+  #tab-video .player-wrap { margin:0 auto; width:min(100%, calc((var(--vvh, 100vh) - var(--head-h) - 4px) * 1.7778)); }
   #tab-video .player-wrap .pframe { padding-top:56.25%; }
   /* 止めてコメント：動画の右下に半透明で小さめに重ねる（案1） */
   #tab-video .vplayer .row-btns { position:absolute; right:10px; bottom:10px; margin:0; padding:0; z-index:5; }
@@ -275,17 +288,14 @@ button.info-link { cursor:pointer; font-family:inherit; }
   #tab-video .moment-row .mvlabel { display:block; }
   #tab-video .moment-row .cbtn { margin-left:auto; }
   /* キーボード表示で縦が狭いとき：上部の帯を消して入力欄・投稿ボタンを必ず見せる */
-  body.kb-short .appbar, body.kb-short .tabs { display:none; }
-  body.kb-short #tab-video .vmain { top:0; }
-  body.kb-short #tab-video .vside { top:0; max-height:var(--vvh, 100vh); }
-  body.kb-short #tab-video .player-wrap { width:min(100%, calc((var(--vvh, 100vh) - 8px) * 1.7778)); }
+  body.kb-short .game-head { display:none; }
   body.kb-short #tab-video .ithread-panel .thread-list { max-height:56px; }
   /* 「止めて、コメント」のときだけ右半分に大きく出す。キーボードが出ても
      高さは見えている範囲（--vvh）に合わせ、入力欄は下端に残る */
   @keyframes popIn { from { transform:translateX(28px); opacity:.4; } to { transform:none; opacity:1; } }
   .ithread-panel.pop {
-    position:fixed; top:0; right:0; z-index:70;
-    width:min(50vw, 560px); height:var(--vvh, 100vh); max-height:var(--vvh, 100vh);
+    position:fixed; top:var(--head-h); right:0; z-index:70;
+    width:min(50vw, 560px); height:calc(var(--vvh, 100vh) - var(--head-h)); max-height:calc(var(--vvh, 100vh) - var(--head-h));
     margin:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
     display:flex; flex-direction:column;
     background:#fff; border:none; border-left:2px solid #e07b26;
