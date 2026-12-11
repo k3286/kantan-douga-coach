@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '38.0';
-const APP_VERSION_CODE = 38;
+const APP_VERSION = '39.0';
+const APP_VERSION_CODE = 39;
 
 let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
