@@ -5,10 +5,12 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '37.0';
-const APP_VERSION_CODE = 37;
+const APP_VERSION = '38.0';
+const APP_VERSION_CODE = 38;
 
+let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
+try { lastSavedJson = JSON.stringify(DB); } catch (e) { /* noop */ }
 let curGameId = null;      // 開いている試合
 let curTab = 'record';
 let selPlayer = null;      // 記録画面で選択中の選手（背番号）
@@ -22,13 +24,40 @@ let playerCtx = null;      // {no, name, fromGameId}
 function loadDB() {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) { const d = JSON.parse(raw); if (d && d.games) return d; }
-  } catch (e) { /* ignore */ }
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && d.games) return d;
+      throw new Error('bad db');
+    }
+  } catch (e) {
+    // 読めないデータを上書きで消さないよう、控えを残してから始める
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw && !localStorage.getItem(LS_KEY + '-corrupt')) localStorage.setItem(LS_KEY + '-corrupt', raw);
+    } catch (e2) { /* noop */ }
+  }
   return { settings: { author: '' }, rosterLib: [], games: [] };
 }
+let saveWarnedAt = 0;
 function saveDB() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); } catch (e) { /* ignore */ }
+  try {
+    const json = JSON.stringify(DB);
+    if (json === lastSavedJson) return true;
+    localStorage.setItem(LS_KEY, json);
+    if (localStorage.getItem(LS_KEY) !== json) throw new Error('verify failed');
+    lastSavedJson = json;
+    return true;
+  } catch (e) {
+    // 保存できなかったことを黙って流さない（容量不足など）
+    if (Date.now() - saveWarnedAt > 10000) {
+      saveWarnedAt = Date.now();
+      setTimeout(() => toast('保存できませんでした。端末の空き容量を確認し、設定からバックアップを書き出してください'), 0);
+    }
+    return false;
+  }
 }
+/* 保存は操作のたびに同期的に行う（閉じる直前の保存は、古い内容で
+   上書きする危険があるため行わない） */
 /* 試合を変更したら更新時刻を進めて保存する（共有・マージの新旧判定に使う） */
 function touchGame(g) { g.updatedAt = new Date().toISOString(); saveDB(); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -165,12 +194,45 @@ function switchHomeTab(tab) {
 }
 
 /* ---------- ホーム ---------- */
+let gameQuery = '';
+function gameSearchText(g) {
+  const parts = [g.date || '', fmtDate(g.date), (g.date || '').slice(5).replace('-', '/'),
+    g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
+    ...Object.values(g.sceneTitles || {}),
+    ...((g.video && g.video.videos) || []).map(v => v.title || ''),
+    ...g.comments.map(c => (c.author || '') + ' ' + (c.text || '') + ' ' + stampLabel(c.stamp))];
+  return parts.join(' ').toLowerCase();
+}
+function filterGames(games, query) {
+  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return games;
+  return games.filter(g => { const t = gameSearchText(g); return words.every(w => t.includes(w)); });
+}
+window.__search = { filterGames, gameSearchText };
 function renderHome() {
   document.getElementById('authorName').value = DB.settings.author || '';
   const list = document.getElementById('gameList');
-  const games = [...DB.games].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-  if (!games.length) {
+  const all = [...DB.games].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+  const games = filterGames(all, gameQuery);
+  const count = document.getElementById('gameCount');
+  if (count) count.textContent = !all.length ? '' :
+    (gameQuery.trim() ? games.length + '件見つかりました（全' + all.length + '件）' : '全' + all.length + '件');
+  const clear = document.getElementById('btnSearchClear');
+  if (clear) clear.classList.toggle('hidden', !gameQuery);
+  const fs = document.getElementById('filterShare');
+  if (fs) {
+    const show = !!gameQuery.trim() && games.length > 0;
+    fs.classList.toggle('hidden', !show);
+    const btn = document.getElementById('btnFilterShareLink');
+    if (btn) btn.textContent = '絞り込んだ' + games.length + '試合をまとめて共有';
+    if (!show) document.getElementById('homeShareResult').classList.add('hidden');
+  }
+  if (!all.length) {
     list.innerHTML = '<div class="empty">まだ試合がありません。<br>「新しい試合」から作ってください。</div>';
+    return;
+  }
+  if (!games.length) {
+    list.innerHTML = '<div class="empty">「' + esc(gameQuery) + '」に合う試合がありません。<br>言葉を変えて検索してください。</div>';
     return;
   }
   list.innerHTML = games.map(g => {
@@ -443,6 +505,7 @@ function sceneKey(vid, vsec) { return vid ? vid + '@' + vsec : String(vsec); }
 const PLAYER_ORIGIN = 'https://k3286.github.io';
 const PLAYER_URL = PLAYER_ORIGIN + '/kantan-douga-coach/player.html?';
 let ytTime = null;    // プレーヤーが知らせてくる再生位置（秒）
+let ytDuration = null; // 再生中の動画の長さ（秒）。取れるまではシークバーの点を出さない
 let ytState = null;   // プレーヤーの状態（1=再生中, 2=一時停止, 0=終了）
 let ytFrameKey = null; // 表示中のプレーヤーの目印（v:動画ID / list:プレイリストID）
 let ytVideoId = null;  // プレーヤーで実際に再生中の動画ID
@@ -451,7 +514,7 @@ let ytPlaylistTimer = null; // 一覧が来ないまま止まらないための�
 const PLAYLIST_LOAD_NOTE = 'プレイリストを読み込めませんでした。YouTube側でプレイリストと動画が「公開」か「限定公開」になっているか確認してください（「非公開」だとアプリでは見られません）。直したら、URLをもう一度保存してください。';
 /* プレーヤーを組み直す前に再生状態を初期化する */
 function resetPlayerState() {
-  ytFrameKey = null; ytTime = null; ytState = null; ytVideoId = null;
+  ytFrameKey = null; ytTime = null; ytState = null; ytVideoId = null; ytDuration = null;
   ytPlaylistError = null; clearPlaylistWatch();
 }
 function clearPlaylistWatch() {
@@ -486,7 +549,10 @@ function setupPlayer(g, opts) {
   }
   const key = useList ? 'list:' + v.playlistId : 'v:' + cur;
   if (ytFrameKey === key && document.getElementById('ytFrame') && opts.startSec == null) return;
-  ytFrameKey = key; ytTime = null; ytState = null; ytVideoId = useList ? null : cur; ytPlaylistError = null; renderSceneBtn();
+  ytFrameKey = key; ytTime = null; ytState = null;
+  // 同じ動画の組み直し（場面ジャンプ等）では長さを引き継ぎ、シークバーを消さない
+  ytDuration = (cur && cur === ytVideoId) ? ytDuration : null;
+  ytVideoId = useList ? null : cur; ytPlaylistError = null; renderSceneBtn();
   if (useList) watchPlaylistLoad(g, key); else clearPlaylistWatch();
   // pv はプレーヤーページのキャッシュ回避（版が上がったら必ず新しいページを読む）
   const src = PLAYER_URL + 'pv=' + APP_VERSION_CODE + '&' + (useList
@@ -538,10 +604,15 @@ window.addEventListener('message', (ev) => {
   try {
     const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
     if (!d) return;
-    if (d.vid) ytVideoId = d.vid;
+    if (d.vid && d.vid !== ytVideoId) { ytVideoId = d.vid; ytDuration = null; ytTime = null; }
+    if (typeof d.duration === 'number' && d.duration > 0) ytDuration = d.duration;
     if (d.vid && d.title) { const gg = game(); if (gg) applyVideoTitle(gg, d.vid, d.title); }
-    if (d.event === 'coachTime' && typeof d.currentTime === 'number') ytTime = d.currentTime;
-    if (d.event === 'coachState' && typeof d.state === 'number') { ytState = d.state; renderSceneBtn(); }
+    if (d.event === 'coachTime' && typeof d.currentTime === 'number') {
+      ytTime = d.currentTime;
+      // 長さが初めて届いたら点を描く（それ以外は位置だけ更新）
+      if (document.getElementById('seekBar').classList.contains('hidden')) renderSeekBar(); else updateSeekBar();
+    }
+    if (d.event === 'coachState' && typeof d.state === 'number') { ytState = d.state; renderSceneBtn(); renderSeekBar(); }
     if (d.event === 'coachPlaylist') {
       const g = game();
       if (g) onPlaylistKnown(g, d.listId, d.videos, d.vid);
@@ -569,6 +640,7 @@ function jumpToVideo(g, vsec, vid) {
   if (onVideo && document.getElementById('ytFrame') && (!target || ytVideoId === target)) {
     ytCommand('seekTo', [sec, true]);
     ytCommand('playVideo');
+    ytTime = sec; updateSeekBar();
     ytState = 1; renderSceneBtn();
     return;
   }
@@ -576,6 +648,7 @@ function jumpToVideo(g, vsec, vid) {
   showView('view-game');
   switchTab('video');
   setupPlayer(g, { forceSingle: true, startSec: sec });
+  ytTime = sec; renderSeekBar();
   renderVideoList(g);
   ytState = 1; renderSceneBtn();
   window.scrollTo(0, 0);
@@ -584,8 +657,101 @@ function selectVideo(g, vid) {
   normalizeVideo(g).currentId = vid;
   touchGame(g);
   setupPlayer(g, { forceSingle: true });
-  renderVideoList(g); renderMoments(g);
+  renderVideoList(g); renderMoments(g); renderSeekBar();
 }
+
+/* ---------- シークバー（再生位置＋コメント位置の点） ----------
+   動画の長さ（ytDuration）が取れるまでは出さない。点は表示中の動画の
+   コメントだけ。スタンプで色分けし、タップでその場面から再生する。 */
+const SEEK_STAMP_ORDER = ['important', 'fix', 'nice'];
+function seekDotsFor(g, vid) {
+  const bySec = new Map();
+  const add = (vsec, stamp) => {
+    if (vsec == null || !isFinite(vsec) || vsec < 0) return;
+    const sec = Math.round(vsec);
+    const cur = bySec.get(sec);
+    if (!cur) { bySec.set(sec, { vsec: sec, stamp: stamp || null, cc: 1 }); return; }
+    cur.cc++;
+    // 色は大事なスタンプを優先（ここ大事＞直そう＞ナイスプレー＞なし）
+    const rank = s => { const i = SEEK_STAMP_ORDER.indexOf(s); return i < 0 ? 99 : i; };
+    if (rank(stamp) < rank(cur.stamp)) cur.stamp = stamp;
+  };
+  for (const c of g.comments) {
+    if (c.target === 'scene' && commentVid(g, c) === vid) add(c.vsec, c.stamp);
+    else if (c.target === 'event') {
+      const e = g.events.find(x => x.id === c.eventId);
+      if (e && e.vsec != null && (e.vid || commentVid(g, {})) === vid) add(e.vsec, c.stamp);
+    }
+  }
+  return [...bySec.values()].sort((a, b) => a.vsec - b.vsec);
+}
+function seekRatio(sec, dur) { return dur > 0 ? Math.min(1, Math.max(0, sec / dur)) : 0; }
+function renderSeekBar() {
+  const bar = document.getElementById('seekBar');
+  if (!bar) return;
+  const g = game();
+  const vid = ytVideoId || (g && currentVideoId(g));
+  if (!g || !vid || !ytDuration) { bar.classList.add('hidden'); document.body.classList.remove('seek-on'); return; }
+  bar.classList.remove('hidden'); document.body.classList.add('seek-on');
+  const dots = seekDotsFor(g, vid).filter(d => d.vsec <= ytDuration);
+  document.getElementById('seekDots').innerHTML = dots.map(d =>
+    '<button type="button" class="seek-dot ' + (d.stamp || 'none') + '" data-vsec="' + d.vsec +
+    '" style="left:' + (seekRatio(d.vsec, ytDuration) * 100) + '%" aria-label="' + fmtVideo(d.vsec) +
+    ' のコメント' + d.cc + '件へ"></button>').join('');
+  document.getElementById('seekDur').textContent = fmtVideo(ytDuration);
+  const track = document.getElementById('seekTrack');
+  track.setAttribute('aria-valuemax', String(Math.round(ytDuration)));
+  updateSeekBar();
+}
+function updateSeekBar() {
+  const bar = document.getElementById('seekBar');
+  if (!bar || bar.classList.contains('hidden') || !ytDuration) return;
+  const sec = ytTime == null ? 0 : ytTime;
+  const pct = seekRatio(sec, ytDuration) * 100;
+  document.getElementById('seekFill').style.width = pct + '%';
+  document.getElementById('seekThumb').style.left = pct + '%';
+  document.getElementById('seekCur').textContent = fmtVideo(sec);
+  document.getElementById('seekTrack').setAttribute('aria-valuenow', String(Math.round(sec)));
+}
+let seekDrag = null; // ドラッグ中のプレビュー位置（秒）
+function wireSeekBar() {
+  const track = document.getElementById('seekTrack');
+  if (!track) return;
+  const secAt = (ev) => {
+    const r = track.getBoundingClientRect();
+    return seekRatio((ev.clientX - r.left) / r.width, 1) * (ytDuration || 0);
+  };
+  const preview = (sec) => { ytTime = sec; updateSeekBar(); };
+  track.addEventListener('pointerdown', (ev) => {
+    const g = game();
+    if (!g || !ytDuration) return;
+    ev.preventDefault();
+    // 点の近くを押したら、そのコメントの場面へ（コメント一覧タップと同じ）
+    const vid = ytVideoId || currentVideoId(g);
+    const r = track.getBoundingClientRect();
+    const near = seekDotsFor(g, vid).find(d =>
+      Math.abs(r.left + seekRatio(d.vsec, ytDuration) * r.width - ev.clientX) <= 14);
+    if (near) { jumpToVideo(g, near.vsec, vid); return; }
+    seekDrag = secAt(ev);
+    try { track.setPointerCapture(ev.pointerId); } catch (e) { /* noop */ }
+    preview(seekDrag);
+  });
+  track.addEventListener('pointermove', (ev) => {
+    if (seekDrag == null) return;
+    seekDrag = secAt(ev);
+    preview(seekDrag);
+  });
+  const finish = () => {
+    if (seekDrag == null) return;
+    const g = game();
+    const sec = Math.round(seekDrag);
+    seekDrag = null;
+    if (g) jumpToVideo(g, sec, ytVideoId || currentVideoId(g));
+  };
+  track.addEventListener('pointerup', finish);
+  track.addEventListener('pointercancel', () => { seekDrag = null; });
+}
+window.__seek = { seekDotsFor, seekRatio, renderSeekBar };
 function renderVideoList(g) {
   const panel = document.getElementById('playlistPanel');
   const list = document.getElementById('videoList');
@@ -705,6 +871,7 @@ function renderVideo() {
   setupPlayer(g);
   renderVideoList(g);
   renderMoments(g);
+  renderSeekBar();
   fetchVideoTitles(g);
 }
 
@@ -973,6 +1140,7 @@ function postInlineComment() {
     refreshEvButtons(g, inlineCtx.eventId);
     refreshMomentButton(g, 'e' + inlineCtx.eventId);
   }
+  renderSeekBar();
   toast('投稿しました');
 }
 
@@ -1136,8 +1304,8 @@ async function inflateBytes(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-async function encodeShareData(g) {
-  const json = JSON.stringify(buildSharePayload(g));
+async function encodePayload(payload) {
+  const json = JSON.stringify(payload);
   const raw = new TextEncoder().encode(json);
   try {
     if (typeof CompressionStream !== 'undefined') {
@@ -1146,12 +1314,24 @@ async function encodeShareData(g) {
   } catch (e) { /* 圧縮できない環境では無圧縮で運ぶ */ }
   return '0' + bytesToB64url(raw);
 }
-async function decodeShareData(data) {
+async function encodeShareData(g) { return encodePayload(buildSharePayload(g)); }
+/* フィルターした複数試合を1つのリンクにまとめる（v2形式。
+   1試合の旧リンク v1 もそのまま読める） */
+async function encodeMultiShareData(games) {
+  return encodePayload({ v: 2, games: games.map(buildSharePayload) });
+}
+async function decodeSharePayload(data) {
   const flag = data.charAt(0);
   const bytes = b64urlToBytes(data.slice(1));
   const raw = flag === '1' ? await inflateBytes(bytes) : bytes;
-  return payloadToGame(JSON.parse(new TextDecoder().decode(raw)));
+  return JSON.parse(new TextDecoder().decode(raw));
 }
+async function decodeShareGames(data) {
+  const p = await decodeSharePayload(data);
+  if (p && p.v === 2 && Array.isArray(p.games)) return p.games.map(payloadToGame);
+  return [payloadToGame(p)]; // 旧形式（1試合）
+}
+async function decodeShareData(data) { return (await decodeShareGames(data))[0]; }
 async function buildShareUrl(g) {
   const key = g.id + '|' + g.updatedAt + '|' + g.comments.length;
   if (shareCache && shareCache.key === key) return shareCache.url;
@@ -1223,14 +1403,66 @@ async function copyShareLink() {
    マージ先（既存試合）のIDを返すので、そちらを開く。 */
 window.onShareData = async function (data) {
   try {
-    const inc = await decodeShareData(String(data || ''));
-    const targetId = importData(JSON.stringify({ kind: 'kantan-douga-coach-game', ver: 1, game: inc }));
-    if (targetId) openGame(targetId);
+    const incs = await decodeShareGames(String(data || ''));
+    let firstId = null, added = 0;
+    for (const inc of incs) {
+      const r = importGame(inc, incs.length > 1);
+      if (r) { if (!firstId) firstId = r.targetId; added += r.added; }
+    }
+    if (incs.length > 1) {
+      curGameId = null; showView('view-home'); renderHome();
+      toast(incs.length + '試合を取り込みました（新しいコメント ' + added + ' 件）');
+    } else if (firstId) openGame(firstId);
   } catch (e) {
     toast('共有リンクを読み取れませんでした');
   }
 };
-window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg };
+/* フィルター結果のまとめて共有（ホーム） */
+function filteredGames() {
+  const all = [...DB.games].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+  return filterGames(all, gameQuery);
+}
+async function prepareHomeShare() {
+  const games = filteredGames();
+  const url = SHARE_BASE_URL + await encodeMultiShareData(games);
+  document.getElementById('homeShareUrl').value = url;
+  document.getElementById('homeShareResult').classList.remove('hidden');
+  return { games, url };
+}
+async function shareFilteredLink() {
+  const { games, url } = await prepareHomeShare();
+  if (!games.length) { toast('共有する試合がありません'); return; }
+  const text = games.length + '試合の動画コメントです。\nアプリで開くと、試合ごとにコメントが見られます。\n' + url;
+  if (window.AndroidShare && window.AndroidShare.shareText) { window.AndroidShare.shareText(text); return; }
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { /* コピー案内へ */ } }
+  toast('リンクを作りました。下の欄からコピーしてください');
+}
+async function showFilteredQr() {
+  const { games, url } = await prepareHomeShare();
+  const qrBox = document.getElementById('homeShareQrBox');
+  const note = document.getElementById('homeShareNote');
+  const nc = games.reduce((n, g) => n + g.comments.length, 0);
+  try {
+    qrBox.innerHTML = makeQrSvg(url) +
+      '<div class="qr-note">カメラで読み取ると、' + games.length + '試合（コメント' + nc + '件）が取り込まれます</div>';
+    qrBox.classList.remove('hidden'); note.textContent = '';
+  } catch (e) {
+    qrBox.classList.add('hidden'); qrBox.innerHTML = '';
+    note.textContent = '試合・コメントが多いため、QRコードには入りきりませんでした（' + games.length +
+      '試合・コメント' + nc + '件）。上のリンクをLINEなどで送ってください。';
+    toast('QRコードには入りきりませんでした');
+  }
+}
+async function copyHomeShareLink() {
+  const { url } = await prepareHomeShare();
+  try { await navigator.clipboard.writeText(url); toast('リンクをコピーしました'); }
+  catch (e) {
+    const ta = document.getElementById('homeShareUrl');
+    ta.focus(); ta.select(); toast('リンクを選択しました。コピーしてください');
+  }
+}
+window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg,
+  encodeMultiShareData, decodeShareGames, filteredGames };
 window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown, videoLabel, fetchVideoTitles, applyVideoTitle, playlistError: () => ytPlaylistError };
 
 /* ---------- 書き出し・取り込み ----------
@@ -1335,31 +1567,36 @@ function mergeGameInto(ex, inc, sameId) {
   if ((inc.updatedAt || '') > (ex.updatedAt || '')) ex.updatedAt = inc.updatedAt;
   return addedComments.length;
 }
+/* 1試合を取り込む。同じ動画の試合があればマージし、重複コメントは増やさない */
+function importGame(inc, quiet) {
+  const target = findImportTarget(inc);
+  let targetId, added;
+  if (target) {
+    added = mergeGameInto(target.game, inc, target.sameId);
+    targetId = target.game.id;
+    saveDB();
+    if (!quiet) toast(target.sameId
+      ? '取り込みました（新しいコメント ' + added + ' 件）'
+      : '同じ動画の試合にコメントをまとめました（新しいコメント ' + added + ' 件）');
+  } else {
+    const seen = new Set();
+    inc.comments = (inc.comments || []).filter(c => {
+      const sig = commentSig(c, () => '');
+      if (seen.has(sig)) return false;
+      seen.add(sig); return true;
+    });
+    added = inc.comments.length;
+    DB.games.push(inc); targetId = inc.id; saveDB();
+    if (!quiet) toast('試合を取り込みました');
+  }
+  if (!quiet) { if (curGameId) { renderGameHead(); switchTab(curTab); } else renderHome(); }
+  return { targetId, added };
+}
 function importData(text) {
   let obj;
   try { obj = JSON.parse(text); } catch (e) { toast('ファイルを読み取れませんでした'); return null; }
   if (obj && (obj.kind === 'kantan-douga-coach-game' || obj.kind === 'kantan-stats-game') && obj.game) {
-    const inc = obj.game;
-    const target = findImportTarget(inc);
-    let targetId;
-    if (target) {
-      const added = mergeGameInto(target.game, inc, target.sameId);
-      targetId = target.game.id;
-      saveDB();
-      toast(target.sameId
-        ? '取り込みました（新しいコメント ' + added + ' 件）'
-        : '同じ動画の試合にコメントをまとめました（新しいコメント ' + added + ' 件）');
-    } else {
-      const seen = new Set();
-      inc.comments = (inc.comments || []).filter(c => {
-        const sig = commentSig(c, () => '');
-        if (seen.has(sig)) return false;
-        seen.add(sig); return true;
-      });
-      DB.games.push(inc); targetId = inc.id; saveDB(); toast('試合を取り込みました');
-    }
-    if (curGameId) { renderGameHead(); switchTab(curTab); } else renderHome();
-    return targetId;
+    return importGame(obj.game).targetId;
   }
   if (obj && (obj.kind === 'kantan-douga-coach-backup' || obj.kind === 'kantan-stats-backup') && obj.db && obj.db.games) {
     if (!confirm('全データをバックアップの内容で置き換えます。よろしいですか？')) return;
@@ -1574,6 +1811,11 @@ function init() {
     openGame(g.id); switchTab('config');
     toast('試合を作りました。まず試合情報を入れてください');
   });
+  const searchInput = document.getElementById('gameSearch');
+  searchInput.addEventListener('input', () => { gameQuery = searchInput.value; renderHome(); });
+  document.getElementById('btnSearchClear').addEventListener('click', () => {
+    gameQuery = ''; searchInput.value = ''; renderHome(); searchInput.focus();
+  });
   document.getElementById('btnAuthorSave').addEventListener('click', () => {
     DB.settings.author = document.getElementById('authorName').value.trim(); saveDB(); toast('表示名を保存しました');
   });
@@ -1672,6 +1914,10 @@ function init() {
 
   wireSettingsInfo();
 
+  wireSeekBar();
+  document.getElementById('btnFilterShareLink').addEventListener('click', shareFilteredLink);
+  document.getElementById('btnFilterShareQr').addEventListener('click', showFilteredQr);
+  document.getElementById('btnHomeShareCopy').addEventListener('click', copyHomeShareLink);
   document.getElementById('btnShareLink').addEventListener('click', shareLink);
   document.getElementById('btnShareQr').addEventListener('click', showShareQr);
   document.getElementById('btnShareCopy').addEventListener('click', copyShareLink);
