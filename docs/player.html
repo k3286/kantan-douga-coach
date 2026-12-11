@@ -42,6 +42,12 @@ function videoData() {
 }
 function currentVid() { var d = videoData(); return (d && d.video_id) || null; }
 function currentTitle() { var d = videoData(); return (d && d.title) || null; }
+function currentDuration() {
+  try {
+    var d = (player && player.getDuration) ? player.getDuration() : null;
+    return (typeof d === 'number' && isFinite(d) && d > 0) ? d : null;
+  } catch (e) { return null; }
+}
 function sendPlaylist() {
   if (!listId || !player || !player.getPlaylist) return false;
   try {
@@ -56,14 +62,14 @@ function sendPlaylist() {
 }
 function sendState() {
   if (!player || !player.getPlayerState) return;
-  try { post({ event: 'coachState', state: player.getPlayerState(), vid: currentVid(), title: currentTitle() }); } catch (e) { /* noop */ }
+  try { post({ event: 'coachState', state: player.getPlayerState(), vid: currentVid(), title: currentTitle(), duration: currentDuration() }); } catch (e) { /* noop */ }
 }
 function sendTime() {
   if (!player || !player.getCurrentTime) return;
   try {
     var t = player.getCurrentTime();
     if (typeof t === 'number' && isFinite(t)) {
-      post({ event: 'coachTime', currentTime: t, vid: currentVid() });
+      post({ event: 'coachTime', currentTime: t, vid: currentVid(), duration: currentDuration() });
     }
   } catch (e) { /* まだ動画が入っていないときは送らない */ }
 }
@@ -103,7 +109,7 @@ if (validVid || validList) {
       events: {
         onReady: function () {
           ready = true;
-          post({ event: 'coachReady', listId: listId || null, vid: currentVid(), title: currentTitle() });
+          post({ event: 'coachReady', listId: listId || null, vid: currentVid(), title: currentTitle(), duration: currentDuration() });
           var cmds = queued; queued = [];
           for (var i = 0; i < cmds.length; i++) runCmd(cmds[i][0], cmds[i][1]);
           sendPlaylist(); sendState(); sendTime();
@@ -119,7 +125,7 @@ if (validVid || validList) {
           }, 500);
         },
         onStateChange: function (e) {
-          post({ event: 'coachState', state: e.data, vid: currentVid(), title: currentTitle() });
+          post({ event: 'coachState', state: e.data, vid: currentVid(), title: currentTitle(), duration: currentDuration() });
           sendPlaylist(); sendTime();
         },
         onError: function (e) {
