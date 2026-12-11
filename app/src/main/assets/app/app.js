@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '34.0';
-const APP_VERSION_CODE = 34;
+const APP_VERSION = '35.0';
+const APP_VERSION_CODE = 35;
 
 let DB = loadDB();
 let curGameId = null;      // 開いている試合
@@ -763,6 +763,27 @@ function placeInlinePanel(anchor, panel) {
     anchor.after(panel);
   }
 }
+/* キーボードで見える高さが変わったら --vvh に反映し、入力中の欄と投稿ボタンを見える位置へ寄せる */
+function scrollPanelInputIntoView() {
+  if (!inlinePanel || !inlinePanel.isConnected) return;
+  const ae = document.activeElement;
+  if (!ae || !inlinePanel.contains(ae)) return;
+  const row = inlinePanel.querySelector('.thread-input');
+  if (row) row.scrollIntoView({ block: 'end' });
+}
+function syncVisibleHeight() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  document.documentElement.style.setProperty('--vvh', h + 'px');
+  document.body.classList.toggle('kb-short', isLandscapeVideo() && h < 320);
+  scrollPanelInputIntoView();
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncVisibleHeight);
+  window.visualViewport.addEventListener('scroll', syncVisibleHeight);
+}
+window.addEventListener('resize', syncVisibleHeight);
+syncVisibleHeight();
 /* 回転したら、開いているパネルを正しいカラムへ移す（同じ場所なら触らない＝入力中のフォーカスを守る） */
 window.addEventListener('resize', () => {
   if (!inlinePanel || !inlinePanel.isConnected || !inlineAnchorKey) return;
@@ -828,6 +849,7 @@ function renderInlineThread() {
     html.push(msgHtml(c, false));
     for (const r of all.filter(x => x.parentId === c.id)) html.push(msgHtml(r, true));
   }
+  const threadList = html.length ? '<div class="thread-list">' + html.join('') + '</div>' : '';
   panel.innerHTML =
     '<div class="thread-head"><div class="mt">' + esc(t.title) + '</div>' +
     (t.vsec != null && g.video.url ? '<button class="jump" id="inlJump">▶ ' + fmtVideo(t.vsec) + '</button>' : '') +
@@ -835,7 +857,7 @@ function renderInlineThread() {
     (inlineCtx.kind === 'scene'
       ? '<div class="title-edit"><input class="ititle" type="text" placeholder="場面のタイトル（例：ピックのところ）" value="' + esc(sceneTitle(g, inlineCtx.vsec, inlineCtx.vid)) + '"><button class="btn-mini" id="inlTitleSave">タイトル保存</button></div>'
       : '') +
-    '<div class="thread-list">' + (html.length ? html.join('') : '<div class="empty">まだコメントがありません。<br>下の欄から最初のコメントをどうぞ。</div>') + '</div>' +
+    threadList +
     '<div class="thread-input"><div class="stamps">' +
     '<button class="stamp nice" data-stamp="nice">ナイスプレー！</button>' +
     '<button class="stamp imp" data-stamp="important">ここ大事</button>' +
@@ -872,7 +894,8 @@ function renderInlineThread() {
   for (const inp of panel.querySelectorAll('.ititle, .itext')) {
     inp.addEventListener('focus', () => {
       if (!isLandscapeVideo()) return;
-      setTimeout(() => inp.scrollIntoView({ block: 'nearest' }), 350);
+      setTimeout(scrollPanelInputIntoView, 350);
+      setTimeout(scrollPanelInputIntoView, 700);
     });
   }
   document.getElementById('inlSend').addEventListener('click', postInlineComment);
@@ -1231,7 +1254,8 @@ function commentSig(c, evSigOf) {
   const ref = c.target === 'scene' ? 's' + c.vsec
     : c.target === 'event' ? 'e' + (evSigOf(c.eventId) || c.eventId || '')
     : c.target === 'player' ? 'p' + c.no : 'g';
-  return [ref, c.vid || '', c.author || '', c.text || '', c.stamp || '', c.ts || 0].join('|');
+  // 同じ動画・同じ場面で投稿者と本文が同じコメントは、投稿時刻やIDが違っても重複とみなす
+  return [ref, c.vid || '', c.author || '', c.text || '', c.text ? '' : (c.stamp || '')].join('|');
 }
 /* inc の記録とコメントを ex へマージする。同じ記録・同じコメントは
    IDだけでなく内容でも見分けて増やさない。追加したコメント数を返す。 */
@@ -1308,6 +1332,12 @@ function importData(text) {
         ? '取り込みました（新しいコメント ' + added + ' 件）'
         : '同じ動画の試合にコメントをまとめました（新しいコメント ' + added + ' 件）');
     } else {
+      const seen = new Set();
+      inc.comments = (inc.comments || []).filter(c => {
+        const sig = commentSig(c, () => '');
+        if (seen.has(sig)) return false;
+        seen.add(sig); return true;
+      });
       DB.games.push(inc); targetId = inc.id; saveDB(); toast('試合を取り込みました');
     }
     if (curGameId) { renderGameHead(); switchTab(curTab); } else renderHome();

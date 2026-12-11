@@ -239,11 +239,11 @@ button.info-link { cursor:pointer; font-family:inherit; }
   .panel h3 { margin-bottom:5px; }
   #tab-video .vgrid { display:grid; grid-template-columns:7fr 3fr; gap:0 10px; align-items:start; }
   #tab-video .vmain { display:block; position:sticky; top:28px; min-width:0; }
-  #tab-video .vside { display:block; position:sticky; top:28px; max-height:calc(100vh - 32px); overflow-y:auto; min-width:0; }
+  #tab-video .vside { display:block; position:sticky; top:28px; max-height:calc(var(--vvh, 100vh) - 32px); overflow-y:auto; min-width:0; }
   #tab-video .vplayer { position:relative; box-shadow:none; padding-top:6px; }
   #tab-video .vplayer h3 { display:none; }
-  #tab-video .player-wrap { margin-bottom:6px; }
-  #tab-video .player-wrap .pframe { padding-top:min(56.25%, calc(100vh - 82px)); }
+  #tab-video .player-wrap { margin:0 auto 6px; width:min(100%, calc((var(--vvh, 100vh) - 82px) * 1.7778)); }
+  #tab-video .player-wrap .pframe { padding-top:56.25%; }
   /* 止めてコメント：動画の右下に半透明で小さめに重ねる（案1） */
   #tab-video .vplayer .row-btns { position:absolute; right:16px; bottom:14px; margin:0; z-index:5; }
   #tab-video .vplayer .btn-main { flex:none; padding:8px 14px; font-size:14px; background:rgba(26,28,83,.78); border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.35); }
@@ -256,7 +256,7 @@ button.info-link { cursor:pointer; font-family:inherit; }
   #tab-video .ithread-panel .thread-head { padding:7px 8px; }
   #tab-video .ithread-panel .thread-head .mt { font-size:13px; min-width:0; }
   #tab-video .ithread-panel .thread-list { max-height:110px; overflow-y:auto; }
-  #tab-video .ithread-panel .empty { padding:8px 4px; }
+  #tab-video .ithread-panel .thread-input { position:sticky; bottom:0; background:#fff; z-index:2; }
   #tab-video .title-edit .ititle { min-width:0; }
   #tab-video .title-edit .btn-mini { flex:none; white-space:nowrap; padding:5px 8px; }
   #tab-video .stamps { flex-wrap:wrap; }
@@ -267,4 +267,10 @@ button.info-link { cursor:pointer; font-family:inherit; }
   #tab-video .moment-row .lb { flex:1 1 calc(100% - 52px); min-width:0; word-break:normal; overflow-wrap:anywhere; }
   #tab-video .moment-row .mvlabel { display:block; }
   #tab-video .moment-row .cbtn { margin-left:auto; }
+  /* キーボード表示で縦が狭いとき：上部の帯を消して入力欄・投稿ボタンを必ず見せる */
+  body.kb-short .appbar, body.kb-short .tabs { display:none; }
+  body.kb-short #tab-video .vmain { top:0; }
+  body.kb-short #tab-video .vside { top:0; max-height:var(--vvh, 100vh); }
+  body.kb-short #tab-video .player-wrap { width:min(100%, calc((var(--vvh, 100vh) - 16px) * 1.7778)); }
+  body.kb-short #tab-video .ithread-panel .thread-list { max-height:56px; }
 }
