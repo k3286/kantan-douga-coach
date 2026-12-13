@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '40.0';
-const APP_VERSION_CODE = 40;
+const APP_VERSION = '41.0';
+const APP_VERSION_CODE = 41;
 
 let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
@@ -179,6 +179,7 @@ function openGame(id) {
 }
 function switchTab(tab) {
   curTab = tab;
+  if (tab !== 'video') setListPop(false);
   for (const b of document.querySelectorAll('#gameTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const t of ['record', 'stats', 'video', 'config']) {
     document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
@@ -643,6 +644,7 @@ function ytCommand(func, args) {
   if (f && f.contentWindow) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'coachCmd', func, args: args || [] }), PLAYER_ORIGIN); } catch (e) { /* noop */ } }
 }
 function jumpToVideo(g, vsec, vid) {
+  setListPop(false); // 場面へ飛んだら一覧ポップを閉じて映像を見せる
   const target = vid || currentVideoId(g);
   if (!target && !normalizeVideo(g).playlistId) { toast('先にYouTubeのURLを保存してください'); return; }
   const sec = Math.max(0, Math.round(vsec));
@@ -916,14 +918,14 @@ function anchorByKey(key) {
   }
   return null;
 }
-/* 横向きで「止めて、コメント」を押したときだけ、入力パネルを右半分に大きく出す。
-   投稿・閉じる・縦向きに戻ると、小さい枠（右カラム内）へ戻る。 */
+/* 横向きの動画画面では映像が画面いっぱいなので、コメント入力は右半分に
+   ポップ表示する。閉じる・縦向きに戻ると、元の場所（アンカーの下）へ戻る。 */
 function setPanelPop(on) {
   if (!inlinePanel) return;
   const want = !!on && isLandscapeVideo();
   inlinePanel.classList.toggle('pop', want);
   if (want) {
-    // 右カラムの中だと帯（タブ）に隠れるため、最前面（body直下）へ出す
+    // 帯（タブ）に隠れないよう、最前面（body直下）へ出す
     if (inlinePanel.parentNode !== document.body) document.body.appendChild(inlinePanel);
   } else if (inlinePanel.parentNode === document.body) {
     const anchor = anchorByKey(inlineAnchorKey);
@@ -943,18 +945,15 @@ function toggleInlineThread(anchor, anchorKey, ctx) {
   if (inlinePanel && inlinePanel.isConnected && inlineCtx && ctxKey(inlineCtx) === ctxKey(ctx)) { closeInlineThread(); return; }
   openInlineThread(anchor, anchorKey, ctx);
 }
-/* 横向きでは、動画側（左）ではなく右カラムのコメント一覧の先頭にパネルを開く。
-   左に開くとキーボードで入力欄・送信ボタンが隠れてしまうため。 */
 function isLandscapeVideo() {
   return window.matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
 }
 function placeInlinePanel(anchor, panel) {
-  const scene = document.getElementById('scenePanel');
-  if (isLandscapeVideo() && scene && anchor.closest('#tab-video') && !anchor.closest('.vside')) {
-    scene.querySelector('h3').after(panel);
-  } else {
-    anchor.after(panel);
-  }
+  anchor.after(panel);
+}
+/* 横向きのコメント一覧ポップ（映像いっぱいの上に右側から重ねる） */
+function setListPop(on) {
+  document.body.classList.toggle('list-pop', !!on && isLandscapeVideo());
 }
 /* キーボードで見える高さが変わったら --vvh に反映し、入力中の欄と投稿ボタンを見える位置へ寄せる */
 function scrollPanelInputIntoView() {
@@ -977,23 +976,21 @@ if (window.visualViewport) {
 }
 window.addEventListener('resize', syncVisibleHeight);
 syncVisibleHeight();
-/* 回転したら、開いているパネルを正しいカラムへ移す（同じ場所なら触らない＝入力中のフォーカスを守る） */
+/* 回転したら、ポップ表示を向きに合わせる（同じ状態なら触らない＝入力中のフォーカスを守る） */
 window.addEventListener('resize', () => {
-  if (!isLandscapeVideo()) setPanelPop(false);
+  if (!isLandscapeVideo()) setListPop(false);
   if (!inlinePanel || !inlinePanel.isConnected || !inlineAnchorKey) return;
-  const inSide = !!inlinePanel.closest('.vside');
   const anchor = anchorByKey(inlineAnchorKey);
-  if (!anchor) return;
-  const anchorInSide = !!anchor.closest('.vside');
-  if (isLandscapeVideo() && !inSide && !anchorInSide && anchor.closest('#tab-video')) placeInlinePanel(anchor, inlinePanel);
-  else if (!isLandscapeVideo() && inSide && !anchorInSide) placeInlinePanel(anchor, inlinePanel);
+  if (!anchor || !anchor.closest('#tab-video')) return;
+  setPanelPop(isLandscapeVideo());
 });
 function openInlineThread(anchor, anchorKey, ctx, opts) {
   if (!anchor) return;
   const panel = threadPanelEl();
   inlineCtx = ctx; inlineAnchorKey = anchorKey; inlStamp = null; inlReplyTo = null;
   placeInlinePanel(anchor, panel);
-  setPanelPop(!!(opts && opts.pop));
+  // 横向きの動画画面では、どこから開いてもポップ表示にする
+  setPanelPop(!!(opts && opts.pop) || (isLandscapeVideo() && !!anchor.closest('#tab-video')));
   renderInlineThread();
 }
 /* 一覧だけを描き直すとき、開いているパネルは外して同じ行の下へ戻す（画面がガタつかないように） */
@@ -1141,7 +1138,7 @@ function postInlineComment() {
   g.comments.push(posted);
   touchGame(g);
   inlStamp = null; inlReplyTo = null;
-  setPanelPop(false); // 投稿したら大きい表示をやめて、小さい枠に戻る
+  // 横向きポップは投稿後も開いたまま（×で閉じると映像いっぱいに戻る）
   renderInlineThread();
   /* 画面全体は描き直さず、変わった件数の表示だけをその場で直す */
   if (inlineCtx.kind === 'scene') {
@@ -1908,6 +1905,10 @@ function init() {
     const g = game(); if (!g.video.url) { toast('URLが未保存です'); return; }
     openExternal(g.video.url);
   });
+  document.getElementById('btnMomentList').addEventListener('click', () => {
+    setListPop(!document.body.classList.contains('list-pop'));
+  });
+  document.getElementById('btnListClose').addEventListener('click', () => setListPop(false));
   document.getElementById('btnSceneNow').addEventListener('click', () => {
     const g = game(); if (!g) return;
     if (!currentVideoId(g) && !normalizeVideo(g).playlistId) { toast('先に動画のURLを保存してください'); return; }

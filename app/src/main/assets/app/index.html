@@ -197,6 +197,7 @@
         <div class="seek-meta"><span id="seekCur">0:00</span><span class="seek-legend"><i class="sdot nice"></i>ナイスプレー <i class="sdot important"></i>ここ大事 <i class="sdot fix"></i>直そう <i class="sdot none"></i>コメント</span><span id="seekDur"></span></div>
       </div>
       <div class="row-btns">
+        <button id="btnMomentList" class="btn-main">💬 コメント一覧</button>
         <button id="btnSceneNow" class="btn-main flex1">⏸ 止めて、コメント</button>
       </div>
     </div>
@@ -217,7 +218,7 @@
     </div>
     <div class="vside">
     <div class="panel" id="scenePanel">
-      <h3>場面とコメント</h3>
+      <h3>場面とコメント<button id="btnListClose" class="list-close" aria-label="閉じる">×</button></h3>
       <p class="note">動画を止めた位置に付けたコメントが、ここに並びます。</p>
       <div id="momentList"></div>
     </div>
