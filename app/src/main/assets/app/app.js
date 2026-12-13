@@ -5,14 +5,15 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '39.0';
-const APP_VERSION_CODE = 39;
+const APP_VERSION = '40.0';
+const APP_VERSION_CODE = 40;
 
 let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
 try { lastSavedJson = JSON.stringify(DB); } catch (e) { /* noop */ }
 let curGameId = null;      // 開いている試合
 let curTab = 'record';
+let homeTab = 'games';   // ホームのタブ（試合一覧／設定）
 let selPlayer = null;      // 記録画面で選択中の選手（背番号）
 let inlinePanel = null;    // コメントをその場で開くパネル（タップした行の直後に差し込む）
 let inlineCtx = null;      // {kind, gameId, eventId?, no?, vsec?}
@@ -152,12 +153,21 @@ setInterval(() => {
 }, 250);
 
 /* ---------- 画面遷移 ---------- */
+/* バナー広告は試合一覧（ホームの試合タブ）の下だけに出す。
+   動画・コメント画面や設定タブでは隠す（ネイティブ側 AndroidAd へ通知）。
+   ブラウザ確認時などブリッジが無い環境では何もしない。 */
+function setBannerVisible(visible) {
+  if (window.AndroidAd) {
+    try { window.AndroidAd.setBannerVisible(!!visible); } catch (e) { /* 広告の失敗で本体を止めない */ }
+  }
+}
 function showView(id) {
   closeInlineThread();
   for (const v of ['view-home', 'view-game', 'view-player']) {
     document.getElementById(v).classList.toggle('hidden', v !== id);
   }
   window.scrollTo(0, 0);
+  setBannerVisible(id === 'view-home' && homeTab === 'games');
   const g = game();
   if (window.AndroidScreen) {
     window.AndroidScreen.setKeepScreenOn(id === 'view-game' && curTab === 'record' && g && !g.finished);
@@ -183,13 +193,14 @@ function switchTab(tab) {
 
 /* ホームの設定タブは試合が無くても常時使える（使い方・ポリシー・
    バージョン・背景・バックアップへの入口）。 */
-let homeTab = 'games';
 function switchHomeTab(tab) {
   homeTab = tab;
   for (const b of document.querySelectorAll('#homeTabs button')) b.classList.toggle('on', b.dataset.htab === tab);
   for (const t of ['games', 'settings']) {
     document.getElementById('htab-' + t).classList.toggle('hidden', t !== tab);
   }
+  setBannerVisible(tab === 'games' &&
+    !document.getElementById('view-home').classList.contains('hidden'));
   window.scrollTo(0, 0);
 }
 
@@ -1802,6 +1813,7 @@ window.addEventListener('load', () => { setTimeout(checkForUpdate, 1500); });
 /* ---------- イベント配線 ---------- */
 function init() {
   renderHome();
+  setBannerVisible(true); // 起動時は試合一覧（ネイティブ側の表示と合わせる）
   for (const b of document.querySelectorAll('#homeTabs button')) {
     b.addEventListener('click', () => switchHomeTab(b.dataset.htab));
   }

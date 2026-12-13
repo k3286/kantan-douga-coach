@@ -7,6 +7,9 @@
     <!-- コメントの音声入力のために使います -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- 試合一覧の下のバナー広告（Google AdMob）のために使います -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -14,6 +17,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Google AdMob アプリID -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-9693378212132122~6322726451" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"

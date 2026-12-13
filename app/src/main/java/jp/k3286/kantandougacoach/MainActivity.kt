@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -24,8 +25,14 @@ import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.MobileAds
 import java.io.ByteArrayOutputStream
 import org.json.JSONObject
 
@@ -39,7 +46,10 @@ import org.json.JSONObject
  * ファイル読み込み（BackupBridge）、共有（ShareBridge）、
  * 画面のスリープ防止（ScreenBridge）、外部リンク（LinkBridge）、
  * コメントの音声入力（VoiceBridge）、背景写真の選択（BgBridge）、
- * 更新のお知らせから Play を開く処理（UpdateBridge）。
+ * 更新のお知らせから Play を開く処理（UpdateBridge）、
+ * 試合一覧の下のバナー広告の表示切り替え（AdBridge）。
+ * 広告は Google AdMob のバナーを試合一覧画面の下部にだけ出し、
+ * 動画・コメント画面では隠します（表示可否は JS 側が通知）。
  * データは WebView の localStorage に自動保存されます。
  */
 class MainActivity : Activity() {
@@ -49,6 +59,7 @@ class MainActivity : Activity() {
     private var backupBridge: BackupBridge? = null
     private var voiceBridge: VoiceBridge? = null
     private var bgBridge: BgBridge? = null
+    private var adView: AdView? = null
     private var pageLoaded = false
     private var pendingShareData: String? = null
 
@@ -135,8 +146,67 @@ class MainActivity : Activity() {
         bgBridge = gb
         webView.addJavascriptInterface(gb, "AndroidBg")
 
+        // JavaScript からバナー広告の表示・非表示を切り替えるためのブリッジ
+        webView.addJavascriptInterface(AdBridge(this), "AndroidAd")
+        setupBannerAd()
+
         webView.loadUrl("file:///android_asset/app/index.html")
         handleShareIntent(intent)
+    }
+
+    /**
+     * 試合一覧の下に出す AdMob バナーを用意する。
+     * デバッグビルドでは Google 公式のテスト広告ユニットを使い、
+     * 自分の広告を誤って押す／無効なトラフィックになるのを防ぐ。
+     * リリースビルドでは本番の広告ユニットを使う。
+     * 広告の初期化や読み込みに失敗しても、アプリ本体はそのまま使える。
+     */
+    private fun setupBannerAd() {
+        try {
+            MobileAds.initialize(this) { }
+            val container = findViewById<FrameLayout>(R.id.adContainer)
+            val banner = AdView(this)
+            val debuggable =
+                (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            banner.adUnitId = if (debuggable) TEST_BANNER_UNIT_ID else BANNER_UNIT_ID
+            val widthDp = (resources.displayMetrics.widthPixels /
+                resources.displayMetrics.density).toInt()
+            banner.setAdSize(
+                AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp)
+            )
+            container.addView(
+                banner,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+            adView = banner
+            banner.loadAd(AdRequest.Builder().build())
+        } catch (e: Exception) {
+            // 広告が出なくても本体は止めない
+            adView = null
+        }
+    }
+
+    /** バナー枠ごと表示・非表示を切り替える（JS の AdBridge から呼ばれる） */
+    fun setBannerVisible(visible: Boolean) {
+        runOnUiThread {
+            val container = findViewById<FrameLayout>(R.id.adContainer)
+            container.visibility = if (visible) View.VISIBLE else View.GONE
+            if (visible) adView?.resume() else adView?.pause()
+        }
+    }
+
+    override fun onPause() {
+        adView?.pause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        adView?.resume()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -181,7 +251,16 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         voiceBridge?.release()
+        adView?.destroy()
+        adView = null
         super.onDestroy()
+    }
+
+    companion object {
+        // AdMob バナー広告ユニット「試合一覧バナー」
+        private const val BANNER_UNIT_ID = "ca-app-pub-9693378212132122/6936969978"
+        // Google 公式のテスト用バナー広告ユニット（デバッグビルドのみ）
+        private const val TEST_BANNER_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
     }
 
     @Deprecated("Deprecated in Java")
@@ -204,6 +283,18 @@ class MainActivity : Activity() {
         }
         if (requestCode == BgBridge.REQUEST_PICK_BG) {
             bgBridge?.handlePickResult(resultCode, data)
+        }
+    }
+
+    /**
+     * JavaScript 側の window.AndroidAd.setBannerVisible(true/false) から呼ばれ、
+     * バナー広告枠の表示・非表示を切り替えるブリッジ。
+     * 試合一覧（ホームの試合タブ）のときだけ true が来る。
+     */
+    class AdBridge(private val context: Context) {
+        @JavascriptInterface
+        fun setBannerVisible(visible: Boolean) {
+            (context as? MainActivity)?.setBannerVisible(visible)
         }
     }
 
