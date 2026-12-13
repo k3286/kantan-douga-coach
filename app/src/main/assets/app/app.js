@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '41.0';
-const APP_VERSION_CODE = 41;
+const APP_VERSION = '42.0';
+const APP_VERSION_CODE = 42;
 
 let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
@@ -974,16 +974,16 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncVisibleHeight);
   window.visualViewport.addEventListener('scroll', syncVisibleHeight);
 }
-window.addEventListener('resize', syncVisibleHeight);
-syncVisibleHeight();
-/* 回転したら、ポップ表示を向きに合わせる（同じ状態なら触らない＝入力中のフォーカスを守る） */
 window.addEventListener('resize', () => {
+  syncVisibleHeight();
+  /* 回転したら、ポップ表示を向きに合わせる（同じ状態なら触らない＝入力中のフォーカスを守る） */
   if (!isLandscapeVideo()) setListPop(false);
   if (!inlinePanel || !inlinePanel.isConnected || !inlineAnchorKey) return;
   const anchor = anchorByKey(inlineAnchorKey);
   if (!anchor || !anchor.closest('#tab-video')) return;
   setPanelPop(isLandscapeVideo());
 });
+syncVisibleHeight();
 function openInlineThread(anchor, anchorKey, ctx, opts) {
   if (!anchor) return;
   const panel = threadPanelEl();

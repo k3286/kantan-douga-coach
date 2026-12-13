@@ -362,10 +362,15 @@ button.info-link { cursor:pointer; font-family:inherit; }
   .ithread-panel.pop .thread-input { position:static; flex:none; }
   .ithread-panel.pop .itext { font-size:16px; padding:11px 14px; }
   .ithread-panel.pop .btn-send { padding:11px 18px; font-size:15px; }
-  body.kb-short .ithread-panel.pop .thread-list { max-height:none; }
-  /* キーボードで縦が狭いときはポップの中身も詰めて、入力欄・投稿ボタンを必ず見せる */
-  body.kb-short .ithread-panel.pop { padding:6px 10px; }
+  /* キーボードで縦が狭いときはポップの中身も詰めて、入力欄・チップ・
+     投稿・マイクボタンを必ず見せる（見出しは1行に省略） */
+  body.kb-short .ithread-panel.pop { padding:6px 10px; overflow:hidden; }
   body.kb-short .ithread-panel.pop .thread-head { padding:4px 8px; margin-bottom:2px; }
+  body.kb-short .ithread-panel.pop .thread-head .mt {
+    font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  body.kb-short .ithread-panel.pop .thread-head .jump { padding:3px 9px; font-size:11px; }
+  body.kb-short .ithread-panel.pop .iclose { font-size:20px; padding:2px 8px; }
   body.kb-short .ithread-panel.pop .title-edit { display:none; }
   body.kb-short .ithread-panel.pop .stamps { margin-bottom:3px; }
   body.kb-short .ithread-panel.pop .stamp { padding:2px 8px; font-size:11px; }

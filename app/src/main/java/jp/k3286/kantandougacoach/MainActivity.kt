@@ -29,6 +29,8 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -68,22 +70,25 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
 
         webView = findViewById(R.id.webView)
-        // targetSdk 35 以降はエッジツーエッジが強制されるため、システムバーの
-        // インセットをルートビューのパディングとして適用し、UI がバーの下に
-        // 潜らないようにする（スコアシートアプリと同じ対処）。
+        // targetSdk 35 以降はエッジツーエッジが強制され、adjustResize も
+        // 効かないため、システムバーとキーボード（IME）のインセットを
+        // ルートビューのパディングとして適用する。キーボード分を含めないと
+        // WebView がキーボードの裏まで広がり、横向きのコメント入力ポップの
+        // 投稿・マイクボタンがキーボードに隠れてしまう（v42で修正）。
         val rootView = webView.parent as? View
         if (rootView != null) {
-            rootView.setOnApplyWindowInsetsListener { v, insets ->
-                @Suppress("DEPRECTION")
+            ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
                 v.setPadding(
-                    insets.systemWindowInsetLeft,
-                    insets.systemWindowInsetTop,
-                    insets.systemWindowInsetRight,
-                    insets.systemWindowInsetBottom
+                    bars.left,
+                    bars.top,
+                    bars.right,
+                    maxOf(bars.bottom, ime.bottom)
                 )
                 insets
             }
-            rootView.requestApplyInsets()
+            ViewCompat.requestApplyInsets(rootView)
         }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
