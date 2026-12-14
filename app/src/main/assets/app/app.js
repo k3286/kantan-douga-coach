@@ -5,8 +5,14 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '43.0';
-const APP_VERSION_CODE = 43;
+const APP_VERSION = '44.0';
+const APP_VERSION_CODE = 44;
+/* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
+   一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
+   上限を超えた古い試合も含め、合う試合をすべて出す。 */
+const GAME_MAX = 200;
+const LIST_LIMIT_OPTIONS = [10, 20, 50, 0]; // 0 = すべて
+const LIST_LIMIT_DEFAULT = 20;
 
 let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
@@ -63,6 +69,32 @@ function saveDB() {
 function touchGame(g) { g.updatedAt = new Date().toISOString(); saveDB(); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function game() { return DB.games.find(g => g.id === curGameId) || null; }
+/* 一覧の並び（新しい順）。日付が同じなら作成が新しいものを先に */
+function sortedGames() {
+  return [...DB.games].sort((a, b) => (String(b.date || '') + String(b.createdAt || ''))
+    .localeCompare(String(a.date || '') + String(a.createdAt || '')));
+}
+function listLimit() {
+  const v = DB.settings ? Number(DB.settings.listLimit) : NaN;
+  return LIST_LIMIT_OPTIONS.includes(v) ? v : LIST_LIMIT_DEFAULT;
+}
+/* 新しい試合を count 件足す場所を空ける。上限200件を超える場合は、
+   消える最古の試合を名前で示して確認を取り、了承されたときだけ消す。
+   開いている試合は消さない。キャンセルされたら false。 */
+function ensureRoomForGames(count) {
+  const excess = DB.games.length + count - GAME_MAX;
+  if (excess <= 0) return true;
+  const victims = sortedGames().reverse().filter(g => g.id !== curGameId).slice(0, excess);
+  if (victims.length < excess) return false;
+  const names = victims.slice(0, 3).map(g => '・' + fmtDate(g.date) + ' ' + gameHeadLabel(g)).join('\n');
+  const more = victims.length > 3 ? '\n・ほか' + (victims.length - 3) + '件' : '';
+  if (!confirm('試合は最大' + GAME_MAX + '件まで保存できます。\n' +
+      'このまま進めると、最も古い次の試合が削除されます。\n' + names + more +
+      '\n\n削除して進めますか？（残したい場合は、先に設定からバックアップを書き出してください）')) return false;
+  const ids = new Set(victims.map(g => g.id));
+  DB.games = DB.games.filter(g => !ids.has(g.id));
+  return true;
+}
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -221,14 +253,23 @@ function filterGames(games, query) {
   return games.filter(g => { const t = gameSearchText(g); return words.every(w => t.includes(w)); });
 }
 window.__search = { filterGames, gameSearchText };
+window.__list = { GAME_MAX, LIST_LIMIT_OPTIONS, listLimit, sortedGames, ensureRoomForGames };
 function renderHome() {
   document.getElementById('authorName').value = DB.settings.author || '';
+  const limitSel = document.getElementById('listLimit');
+  if (limitSel) limitSel.value = String(listLimit());
   const list = document.getElementById('gameList');
-  const all = [...DB.games].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-  const games = filterGames(all, gameQuery);
+  const all = sortedGames();
+  const matched = filterGames(all, gameQuery);
+  // 検索中は上限を掛けない（古い試合も検索で見つけられるように）
+  const limit = listLimit();
+  const games = (gameQuery.trim() || !limit) ? matched : matched.slice(0, limit);
   const count = document.getElementById('gameCount');
   if (count) count.textContent = !all.length ? '' :
-    (gameQuery.trim() ? games.length + '件見つかりました（全' + all.length + '件）' : '全' + all.length + '件');
+    gameQuery.trim() ? matched.length + '件見つかりました（全' + all.length + '件）'
+    : games.length < all.length
+      ? '最新' + games.length + '件を表示（全' + all.length + '件・最大' + GAME_MAX + '件保存）。古い試合は検索で見つけられます'
+      : '全' + all.length + '件（最大' + GAME_MAX + '件保存）';
   const clear = document.getElementById('btnSearchClear');
   if (clear) clear.classList.toggle('hidden', !gameQuery);
   const fs = document.getElementById('filterShare');
@@ -271,6 +312,7 @@ function gameTeamLabel(g) {
 }
 function gameHeadLabel(g) { return gameTeamLabel(g) || g.title || '試合'; }
 function newGame() {
+  if (!ensureRoomForGames(1)) return null;
   const today = new Date();
   const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
   const g = {
@@ -1413,9 +1455,12 @@ async function copyShareLink() {
 window.onShareData = async function (data) {
   try {
     const incs = await decodeShareGames(String(data || ''));
+    // 新しく増える試合の分だけ、上限の確認を最初に1回だけ取る
+    const newCount = incs.filter(inc => !findImportTarget(inc)).length;
+    if (newCount && !ensureRoomForGames(newCount)) { toast('取り込みをやめました'); return; }
     let firstId = null, added = 0;
     for (const inc of incs) {
-      const r = importGame(inc, incs.length > 1);
+      const r = importGame(inc, incs.length > 1, true);
       if (r) { if (!firstId) firstId = r.targetId; added += r.added; }
     }
     if (incs.length > 1) {
@@ -1427,10 +1472,7 @@ window.onShareData = async function (data) {
   }
 };
 /* フィルター結果のまとめて共有（ホーム） */
-function filteredGames() {
-  const all = [...DB.games].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-  return filterGames(all, gameQuery);
-}
+function filteredGames() { return filterGames(sortedGames(), gameQuery); }
 async function prepareHomeShare() {
   const games = filteredGames();
   const url = SHARE_BASE_URL + await encodeMultiShareData(games);
@@ -1577,7 +1619,7 @@ function mergeGameInto(ex, inc, sameId) {
   return addedComments.length;
 }
 /* 1試合を取り込む。同じ動画の試合があればマージし、重複コメントは増やさない */
-function importGame(inc, quiet) {
+function importGame(inc, quiet, capChecked) {
   const target = findImportTarget(inc);
   let targetId, added;
   if (target) {
@@ -1588,6 +1630,7 @@ function importGame(inc, quiet) {
       ? '取り込みました（新しいコメント ' + added + ' 件）'
       : '同じ動画の試合にコメントをまとめました（新しいコメント ' + added + ' 件）');
   } else {
+    if (!capChecked && !ensureRoomForGames(1)) return { targetId: null, added: 0, cancelled: true };
     const seen = new Set();
     inc.comments = (inc.comments || []).filter(c => {
       const sig = commentSig(c, () => '');
@@ -1608,8 +1651,13 @@ function importData(text) {
     return importGame(obj.game).targetId;
   }
   if (obj && (obj.kind === 'kantan-douga-coach-backup' || obj.kind === 'kantan-stats-backup') && obj.db && obj.db.games) {
-    if (!confirm('全データをバックアップの内容で置き換えます。よろしいですか？')) return;
-    DB = obj.db; saveDB(); curGameId = null; showView('view-home'); renderHome();
+    const over = obj.db.games.length - GAME_MAX;
+    if (!confirm('全データをバックアップの内容で置き換えます。よろしいですか？' +
+        (over > 0 ? '\n試合が' + obj.db.games.length + '件あるため、最も古い' + over + '件は保存されません（最大' + GAME_MAX + '件）。' : ''))) return;
+    DB = obj.db;
+    if (!DB.settings) DB.settings = { author: '' };
+    if (over > 0) DB.games = sortedGames().slice(0, GAME_MAX);
+    saveDB(); curGameId = null; showView('view-home'); renderHome();
     toast('バックアップを復元しました');
     return;
   }
@@ -1818,6 +1866,7 @@ function init() {
   wireBgSettings();
   document.getElementById('btnNewGame').addEventListener('click', () => {
     const g = newGame();
+    if (!g) { toast('新しい試合の作成をやめました'); return; }
     openGame(g.id); switchTab('config');
     toast('試合を作りました。まず試合情報を入れてください');
   });
@@ -1825,6 +1874,12 @@ function init() {
   searchInput.addEventListener('input', () => { gameQuery = searchInput.value; renderHome(); });
   document.getElementById('btnSearchClear').addEventListener('click', () => {
     gameQuery = ''; searchInput.value = ''; renderHome(); searchInput.focus();
+  });
+  document.getElementById('listLimit').addEventListener('change', (ev) => {
+    if (!DB.settings) DB.settings = { author: '' };
+    DB.settings.listLimit = Number(ev.target.value);
+    saveDB(); renderHome();
+    toast('試合一覧の表示件数を変えました');
   });
   document.getElementById('btnAuthorSave').addEventListener('click', () => {
     DB.settings.author = document.getElementById('authorName').value.trim(); saveDB(); toast('表示名を保存しました');

@@ -51,6 +51,18 @@
       </div>
     </div>
     <div class="panel">
+      <h3>試合一覧</h3>
+      <label class="fld">表示する件数
+        <select id="listLimit">
+          <option value="10">直近10件</option>
+          <option value="20" selected>直近20件</option>
+          <option value="50">直近50件</option>
+          <option value="0">すべて</option>
+        </select>
+      </label>
+      <p class="note">試合は最大200件まで保存できます。一覧に出ていない古い試合も、検索欄で見つけられます。200件を超えて新しい試合を作るときは、最も古い試合を削除してよいか先に確認します。</p>
+    </div>
+    <div class="panel">
       <h3>画面・背景</h3>
       <p class="note">変えるのは、画面いちばん後ろの背景だけです。写真を選んだ場合は、白をうっすら重ねて文字を読みやすくします。背景の設定はこの端末だけに保存され、バックアップには入りません。</p>
       <div class="bg-swatches" id="bgSwatches">
