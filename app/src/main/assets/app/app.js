@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '44.0';
-const APP_VERSION_CODE = 44;
+const APP_VERSION = '45.0';
+const APP_VERSION_CODE = 45;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -238,21 +238,35 @@ function switchHomeTab(tab) {
 }
 
 /* ---------- ホーム ---------- */
-let gameQuery = '';
+/* 検索条件はキーワードと日付範囲を分けて持つ（v45）。
+   キーワードはスペース区切りで、すべての言葉を含む試合だけ（AND）。
+   日付は開始・終了のどちらか一方だけでもよい。 */
+const gameSearch = { query: '', dateFrom: '', dateTo: '' };
+function searchActive() {
+  return !!(gameSearch.query.trim() || gameSearch.dateFrom || gameSearch.dateTo);
+}
 function gameSearchText(g) {
-  const parts = [g.date || '', fmtDate(g.date), (g.date || '').slice(5).replace('-', '/'),
-    g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
+  const parts = [g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
     ...Object.values(g.sceneTitles || {}),
     ...((g.video && g.video.videos) || []).map(v => v.title || ''),
     ...g.comments.map(c => (c.author || '') + ' ' + (c.text || '') + ' ' + stampLabel(c.stamp))];
   return parts.join(' ').toLowerCase();
 }
-function filterGames(games, query) {
-  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return games;
-  return games.filter(g => { const t = gameSearchText(g); return words.every(w => t.includes(w)); });
+function filterGames(games, cond) {
+  const c = typeof cond === 'string' ? { query: cond } : (cond || {});
+  const words = String(c.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const from = c.dateFrom || '', to = c.dateTo || '';
+  if (!words.length && !from && !to) return games;
+  return games.filter(g => {
+    if ((from || to) && !g.date) return false;
+    if (from && g.date < from) return false;
+    if (to && g.date > to) return false;
+    if (!words.length) return true;
+    const t = gameSearchText(g);
+    return words.every(w => t.includes(w));
+  });
 }
-window.__search = { filterGames, gameSearchText };
+window.__search = { filterGames, gameSearchText, gameSearch, searchActive };
 window.__list = { GAME_MAX, LIST_LIMIT_OPTIONS, listLimit, sortedGames, ensureRoomForGames };
 function renderHome() {
   document.getElementById('authorName').value = DB.settings.author || '';
@@ -260,21 +274,21 @@ function renderHome() {
   if (limitSel) limitSel.value = String(listLimit());
   const list = document.getElementById('gameList');
   const all = sortedGames();
-  const matched = filterGames(all, gameQuery);
+  const matched = filterGames(all, gameSearch);
   // 検索中は上限を掛けない（古い試合も検索で見つけられるように）
   const limit = listLimit();
-  const games = (gameQuery.trim() || !limit) ? matched : matched.slice(0, limit);
+  const games = (searchActive() || !limit) ? matched : matched.slice(0, limit);
   const count = document.getElementById('gameCount');
   if (count) count.textContent = !all.length ? '' :
-    gameQuery.trim() ? matched.length + '件見つかりました（全' + all.length + '件）'
+    searchActive() ? matched.length + '件見つかりました（全' + all.length + '件）'
     : games.length < all.length
       ? '最新' + games.length + '件を表示（全' + all.length + '件・最大' + GAME_MAX + '件保存）。古い試合は検索で見つけられます'
       : '全' + all.length + '件（最大' + GAME_MAX + '件保存）';
   const clear = document.getElementById('btnSearchClear');
-  if (clear) clear.classList.toggle('hidden', !gameQuery);
+  if (clear) clear.classList.toggle('hidden', !searchActive());
   const fs = document.getElementById('filterShare');
   if (fs) {
-    const show = !!gameQuery.trim() && games.length > 0;
+    const show = searchActive() && games.length > 0;
     fs.classList.toggle('hidden', !show);
     const btn = document.getElementById('btnFilterShareLink');
     if (btn) btn.textContent = '絞り込んだ' + games.length + '試合をまとめて共有';
@@ -285,7 +299,7 @@ function renderHome() {
     return;
   }
   if (!games.length) {
-    list.innerHTML = '<div class="empty">「' + esc(gameQuery) + '」に合う試合がありません。<br>言葉を変えて検索してください。</div>';
+    list.innerHTML = '<div class="empty">条件に合う試合がありません。<br>キーワードや日付を変えて検索してください。</div>';
     return;
   }
   list.innerHTML = games.map(g => {
@@ -1472,7 +1486,7 @@ window.onShareData = async function (data) {
   }
 };
 /* フィルター結果のまとめて共有（ホーム） */
-function filteredGames() { return filterGames(sortedGames(), gameQuery); }
+function filteredGames() { return filterGames(sortedGames(), gameSearch); }
 async function prepareHomeShare() {
   const games = filteredGames();
   const url = SHARE_BASE_URL + await encodeMultiShareData(games);
@@ -1871,9 +1885,15 @@ function init() {
     toast('試合を作りました。まず試合情報を入れてください');
   });
   const searchInput = document.getElementById('gameSearch');
-  searchInput.addEventListener('input', () => { gameQuery = searchInput.value; renderHome(); });
+  const dateFromInput = document.getElementById('gameDateFrom');
+  const dateToInput = document.getElementById('gameDateTo');
+  searchInput.addEventListener('input', () => { gameSearch.query = searchInput.value; renderHome(); });
+  dateFromInput.addEventListener('change', () => { gameSearch.dateFrom = dateFromInput.value; renderHome(); });
+  dateToInput.addEventListener('change', () => { gameSearch.dateTo = dateToInput.value; renderHome(); });
   document.getElementById('btnSearchClear').addEventListener('click', () => {
-    gameQuery = ''; searchInput.value = ''; renderHome(); searchInput.focus();
+    gameSearch.query = ''; gameSearch.dateFrom = ''; gameSearch.dateTo = '';
+    searchInput.value = ''; dateFromInput.value = ''; dateToInput.value = '';
+    renderHome(); searchInput.focus();
   });
   document.getElementById('listLimit').addEventListener('change', (ev) => {
     if (!DB.settings) DB.settings = { author: '' };

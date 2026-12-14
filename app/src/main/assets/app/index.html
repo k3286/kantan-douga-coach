@@ -22,9 +22,24 @@
     <div class="home-actions">
       <button id="btnNewGame" class="btn-main">＋ 新しい試合</button>
     </div>
-    <div class="search-row">
-      <input id="gameSearch" type="search" placeholder="日付・大会名・会場で絞り込み" aria-label="試合を検索">
-      <button id="btnSearchClear" class="btn-mini hidden" type="button">クリア</button>
+    <div class="search-panel" aria-label="試合の絞り込み">
+      <label class="search-field search-keyword">
+        <span>キーワード</span>
+        <input id="gameSearch" type="search" placeholder="大会名・会場・コメント（スペースで複数）" aria-label="キーワードで試合を検索">
+      </label>
+      <div class="search-date-row">
+        <label class="search-field">
+          <span>日付（開始）</span>
+          <input id="gameDateFrom" type="date" aria-label="開始日">
+        </label>
+        <span class="search-date-sep" aria-hidden="true">〜</span>
+        <label class="search-field">
+          <span>日付（終了）</span>
+          <input id="gameDateTo" type="date" aria-label="終了日">
+        </label>
+        <button id="btnSearchClear" class="btn-mini search-clear hidden" type="button">クリア</button>
+      </div>
+      <p class="search-help">日付とキーワードは組み合わせて絞り込めます。キーワードをスペースで分けると、すべての言葉を含む試合だけを表示します。</p>
     </div>
     <div id="gameCount" class="game-count"></div>
     <div id="filterShare" class="filter-share hidden">
