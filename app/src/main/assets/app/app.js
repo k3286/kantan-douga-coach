@@ -1924,8 +1924,9 @@ function init() {
     else { g.clock.stamp = Date.now(); g.clock.running = true; }
     saveDB(); renderRecord();
   });
-  document.getElementById('clkMinus').addEventListener('click', () => { const g = game(); g.clock.remain = Math.max(0, clockRemain(g) - 10); g.clock.stamp = Date.now(); saveDB(); renderRecord(); });
-  document.getElementById('clkPlus').addEventListener('click', () => { const g = game(); g.clock.remain = clockRemain(g) + 10; g.clock.stamp = Date.now(); saveDB(); renderRecord(); });
+  const adjustClock = (delta) => { const g = game(); if (!g) return; g.clock.remain = Math.max(0, clockRemain(g) + delta); g.clock.stamp = Date.now(); saveDB(); renderRecord(); };
+  document.getElementById('clkMinus').addEventListener('click', () => adjustClock(-10));
+  document.getElementById('clkPlus').addEventListener('click', () => adjustClock(10));
   for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => {
     const g = game(); if (!g) return;
     if (!selPlayer) { toast('先に選手を選んでください'); return; }
