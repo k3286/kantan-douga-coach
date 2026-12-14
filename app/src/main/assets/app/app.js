@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '42.0';
-const APP_VERSION_CODE = 42;
+const APP_VERSION = '43.0';
+const APP_VERSION_CODE = 43;
 
 let lastSavedJson = null; // 変更が無いときは書き直さない（古い内容での上書き防止）
 let DB = loadDB();
@@ -249,6 +249,7 @@ function renderHome() {
   }
   list.innerHTML = games.map(g => {
     const own = teamScore(g, 'own'), opp = teamScore(g, 'opp');
+    const scoreTxt = g.events.length ? own + ' - ' + opp : '';
     const nc = g.comments.length;
     const latest = g.comments.length ? [...g.comments].sort((a, b) => b.ts - a.ts)[0] : null;
     const latestTxt = latest ? (latest.text || stampLabel(latest.stamp)) : '';
@@ -256,7 +257,7 @@ function renderHome() {
       '<div class="gt">' + esc(gameHeadLabel(g)) +
       (g.finished ? '<span class="badge">終了</span>' : '') + '</div>' +
       '<div class="gm">' + fmtDate(g.date) + (g.title && gameTeamLabel(g) ? '　' + esc(g.title) : '') + (g.venue ? '　' + esc(g.venue) : '') + '</div>' +
-      '<div class="gs">' + own + ' - ' + opp + (nc ? '　コメント' + nc + '件' : '') + (g.video && g.video.url ? '　動画あり' : '') + '</div>' +
+      '<div class="gs">' + [scoreTxt, nc ? 'コメント' + nc + '件' : '', g.video && g.video.url ? '動画あり' : ''].filter(Boolean).join('　') + '</div>' +
       (latest ? '<div class="gc">最新コメント：' + esc(latest.author || 'コーチ') + '「' + esc(latestTxt.length > 40 ? latestTxt.slice(0, 40) + '…' : latestTxt) + '」</div>' : '') +
       '</button>';
   }).join('');
