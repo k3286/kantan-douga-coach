@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '47.0';
-const APP_VERSION_CODE = 47;
+const APP_VERSION = '48.0';
+const APP_VERSION_CODE = 48;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -1758,6 +1758,44 @@ function pickImportFile() {
 }
 
 
+/* ---------- テーマカラー（設定タブで選択） ----------
+   スコアシートアプリと同じ8柄。テーマは CSS 変数（--accent など）で
+   切り替え、body の data-theme 属性が入口で、柄は上のバー（.appbar）の
+   背景画像だけに付く。デフォルトは従来どおり紺。設定は localStorage
+   （THEME_KEY）に保存し、バックアップの対象には含めない（背景と同じ扱い）。 */
+const THEME_KEY = 'kantan-douga-coach-theme-v1';
+const THEME_NAMES = ['asanoha', 'ichimatsu', 'shippou', 'kikkou', 'stripe', 'dot', 'argyle', 'chevron'];
+let themeName = '';
+try {
+  const themeRaw = localStorage.getItem(THEME_KEY);
+  if (themeRaw && THEME_NAMES.indexOf(themeRaw) >= 0) themeName = themeRaw;
+} catch (e) { /* ignore */ }
+function applyTheme() {
+  if (!document.body) return;
+  if (themeName) document.body.setAttribute('data-theme', themeName);
+  else document.body.removeAttribute('data-theme');
+  for (const sw of document.querySelectorAll('.theme-swatch')) {
+    const v = sw.getAttribute('data-theme');
+    const on = (themeName === '' && v === 'default') || v === themeName;
+    sw.classList.toggle('selected', on);
+  }
+}
+function wireThemeSettings() {
+  const sw = document.getElementById('themeSwatches');
+  if (!sw) return;
+  sw.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('.theme-swatch') : null;
+    if (!btn) return;
+    const v = btn.getAttribute('data-theme');
+    themeName = (v && THEME_NAMES.indexOf(v) >= 0) ? v : '';
+    try { localStorage.setItem(THEME_KEY, themeName); } catch (e) { /* ignore */ }
+    applyTheme();
+  });
+  applyTheme();
+}
+window.__theme = { applyTheme, THEME_KEY, get name() { return themeName; } };
+applyTheme();
+
 /* ---------- 背景のカスタマイズ（一番後ろの背景だけ） ----------
    スコアシートアプリと同じ仕様：色プリセット／端末の写真＋白かぶせ
    （60〜97%、既定85%）。設定は専用キーで端末内にだけ保存し、
@@ -1950,6 +1988,7 @@ function init() {
   for (const b of document.querySelectorAll('#homeTabs button')) {
     b.addEventListener('click', () => switchHomeTab(b.dataset.htab));
   }
+  wireThemeSettings();
   wireBgSettings();
   document.getElementById('btnNewGame').addEventListener('click', () => {
     const g = newGame();
