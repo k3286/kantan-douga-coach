@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '45.0';
-const APP_VERSION_CODE = 45;
+const APP_VERSION = '47.0';
+const APP_VERSION_CODE = 47;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -114,6 +114,21 @@ function fmtDate(dstr) {
   const p = dstr.split('-'); if (p.length !== 3) return dstr;
   return p[0] + '/' + p[1] + '/' + p[2];
 }
+/* 日付欄のテキスト表示（yyyy/mm/dd）をネイティブ入力と同期し、タップでピッカーを開く */
+function syncDateText(dateId) {
+  const text = document.getElementById(dateId + 'Text');
+  if (text) text.value = fmtDate(document.getElementById(dateId).value);
+}
+function wireDateText(dateId) {
+  const el = document.getElementById(dateId);
+  const text = document.getElementById(dateId + 'Text');
+  if (!el || !text) return;
+  el.addEventListener('change', () => syncDateText(dateId));
+  text.addEventListener('click', () => {
+    try { el.showPicker(); } catch (e) { el.focus(); el.click(); }
+  });
+  syncDateText(dateId);
+}
 function qLabel(q) { return q <= 4 ? 'Q' + q : 'OT' + (q - 4); }
 
 /* ---------- 集計 ---------- */
@@ -185,21 +200,27 @@ setInterval(() => {
 }, 250);
 
 /* ---------- 画面遷移 ---------- */
-/* バナー広告は試合一覧（ホームの試合タブ）の下だけに出す。
+/* バナー広告は試合一覧（ホームの試合タブ）と試合情報タブの下だけに出す。
    動画・コメント画面や設定タブでは隠す（ネイティブ側 AndroidAd へ通知）。
+   表示可否の判定はここに集約し、画面遷移のたびに現在の状態から決める。
    ブラウザ確認時などブリッジが無い環境では何もしない。 */
-function setBannerVisible(visible) {
+let curView = 'view-home';
+function updateBannerVisibility() {
+  const visible =
+    (curView === 'view-home' && homeTab === 'games') ||
+    (curView === 'view-game' && curTab === 'config');
   if (window.AndroidAd) {
-    try { window.AndroidAd.setBannerVisible(!!visible); } catch (e) { /* 広告の失敗で本体を止めない */ }
+    try { window.AndroidAd.setBannerVisible(visible); } catch (e) { /* 広告の失敗で本体を止めない */ }
   }
 }
 function showView(id) {
+  curView = id;
   closeInlineThread();
   for (const v of ['view-home', 'view-game', 'view-player']) {
     document.getElementById(v).classList.toggle('hidden', v !== id);
   }
   window.scrollTo(0, 0);
-  setBannerVisible(id === 'view-home' && homeTab === 'games');
+  updateBannerVisibility();
   const g = game();
   if (window.AndroidScreen) {
     window.AndroidScreen.setKeepScreenOn(id === 'view-game' && curTab === 'record' && g && !g.finished);
@@ -211,6 +232,7 @@ function openGame(id) {
 }
 function switchTab(tab) {
   curTab = tab;
+  updateBannerVisibility();
   if (tab !== 'video') setListPop(false);
   for (const b of document.querySelectorAll('#gameTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const t of ['record', 'stats', 'video', 'config']) {
@@ -232,8 +254,7 @@ function switchHomeTab(tab) {
   for (const t of ['games', 'settings']) {
     document.getElementById('htab-' + t).classList.toggle('hidden', t !== tab);
   }
-  setBannerVisible(tab === 'games' &&
-    !document.getElementById('view-home').classList.contains('hidden'));
+  updateBannerVisibility();
   window.scrollTo(0, 0);
 }
 
@@ -1213,6 +1234,7 @@ function postInlineComment() {
 function renderConfig() {
   const g = game(); if (!g) return;
   document.getElementById('cfgDate').value = g.date || '';
+  syncDateText('cfgDate');
   document.getElementById('cfgTitle').value = g.title || '';
   document.getElementById('cfgVenue').value = g.venue || '';
   document.getElementById('cfgQLen').value = String(g.qLen || 6);
@@ -1253,6 +1275,12 @@ function shareHash(str) {
   }
   return h1.toString(36) + h2.toString(36);
 }
+/* 末尾の既定値を落として短くする（v3形式。読み取り側で既定値に戻す） */
+function trimShareTail(arr, defaults) {
+  let end = arr.length;
+  while (end > 1 && arr[end - 1] === defaults[end - 1]) end--;
+  return arr.slice(0, end);
+}
 function buildSharePayload(g) {
   const authors = [];
   const authorIdx = (name) => {
@@ -1268,63 +1296,85 @@ function buildSharePayload(g) {
   const sorted = [...g.comments].sort((a, b) => a.ts - b.ts);
   const cmIdx = new Map(sorted.map((c, i) => [c.id, i]));
   const videos = videoList(g);
-  const vidIdx = (vid) => { const i = videos.findIndex(v => v.id === vid); return i >= 0 ? i : -1; };
+  const vidIdx = (vid) => { const i = videos.findIndex(v => v.id === vid); return i >= 0 ? i : 0; };
+  const curIdx = Math.max(0, videos.findIndex(v => v.id === currentVideoId(g)));
+  // v3: 投稿時刻は運ばない（並び順だけ保ち、読み取り側で時刻を合成する）。
+  // スタンプなし・親なし・動画0番などの既定値は末尾から落とす。
   const comments = sorted.map(c => {
     let target = 3, ref = null;
     if (c.target === 'scene') { target = 0; ref = c.vsec; }
     else if (c.target === 'event') { target = 1; ref = evIdx.has(c.eventId) ? evIdx.get(c.eventId) : -1; }
     else if (c.target === 'player') { target = 2; ref = c.no; }
-    // 8番目は動画の番号（プレイリスト用。旧版は読み飛ばす）
-    return [target, ref, authorIdx(c.author), c.text || '',
+    return trimShareTail([target, ref, authorIdx(c.author), c.text || '',
       Math.max(0, SHARE_STAMPS.indexOf(c.stamp || null)),
       c.parentId && cmIdx.has(c.parentId) ? cmIdx.get(c.parentId) : -1,
-      Math.floor((c.ts || Date.now()) / 1000),
-      vidIdx(commentVid(g, c))];
+      vidIdx(commentVid(g, c))],
+      [null, null, null, null, 0, -1, 0]);
   });
+  const gArr = [g.date || '', g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
+    g.sceneTitles || {}, normalizeVideo(g).playlistId || '',
+    videos.map(v => v.title ? [v.id, v.title] : v.id), curIdx, g.finished ? 1 : 0];
+  while (gArr.length > 7 && (gArr[gArr.length - 1] === 0)) gArr.pop();
   return {
-    v: 1,
-    g: [g.date || '', g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
-      currentVideoId(g) || '', g.sceneTitles || {}, g.finished ? 1 : 0,
-      normalizeVideo(g).playlistId || '', videos.map(v => [v.id, v.title || '']), currentVideoId(g) || ''],
+    v: 3,
+    g: gArr,
     a: authors,
-    e: evs.map(e => [e.vsec, e.q, Math.max(0, SHARE_TYPES.indexOf(e.type)), e.no || null,
-      e.made ? 1 : 0, e.team === 'opp' ? 1 : 0, e.remain, e.dir || null, vidIdx(e.vid || commentVid(g, {}))]),
+    e: evs.map(e => trimShareTail([e.vsec, e.q, Math.max(0, SHARE_TYPES.indexOf(e.type)), e.no || null,
+      e.made ? 1 : 0, e.team === 'opp' ? 1 : 0, e.remain, e.dir || null, vidIdx(e.vid || commentVid(g, {}))],
+      [null, 1, 0, null, 0, 0, 0, null, 0])),
     c: comments,
     u: Math.floor(Date.parse(g.updatedAt || '') / 1000) || Math.floor(Date.now() / 1000)
   };
 }
 function payloadToGame(p) {
-  if (!p || p.v !== 1 || !Array.isArray(p.g)) throw new Error('bad payload');
-  const [date, title, ownTeam, opponent, venue, vid, sceneTitles, finished, playlistId, videoArr, currentId] = p.g;
+  if (!p || (p.v !== 1 && p.v !== 3) || !Array.isArray(p.g)) throw new Error('bad payload');
+  const slim = p.v === 3;
+  // v1: [日付,題,自,相手,会場,動画ID,場面題,終了,プレイリスト,動画一覧,現在ID]
+  // v3: [日付,題,自,相手,会場,場面題,プレイリスト,動画一覧,現在番号,終了]（動画IDの重複なし）
+  const [date, title, ownTeam, opponent, venue] = p.g;
+  const sceneTitles = slim ? p.g[5] : p.g[6];
+  const finished = slim ? p.g[9] : p.g[7];
+  const playlistId = slim ? p.g[6] : p.g[8];
+  const videoArr = slim ? p.g[7] : p.g[9];
   // コメント・記録は動画を「番号」で指しているので、並びを詰めない。
   // 読めない動画があってもその場所は空けておき、後ろがずれないようにする
-  const videoSlots = (videoArr || []).map(v =>
-    (Array.isArray(v) && isYtVideoId(v[0])) ? { id: v[0], title: v[1] || '' } : null);
+  const videoSlots = (videoArr || []).map(v => {
+    const id = Array.isArray(v) ? v[0] : v;
+    const vt = Array.isArray(v) ? (v[1] || '') : '';
+    return isYtVideoId(id) ? { id, title: vt } : null;
+  });
   const videos = videoSlots.filter(Boolean);
-  if (!videos.length && vid) videos.push({ id: vid, title: '' });
+  const legacyVid = slim ? '' : (p.g[5] || '');
+  if (!videos.length && legacyVid) videos.push({ id: legacyVid, title: '' });
+  const currentId = slim
+    ? ((videoSlots[p.g[8] || 0] && videoSlots[p.g[8] || 0].id) || (videos[0] && videos[0].id) || null)
+    : (p.g[10] || legacyVid || (videos[0] && videos[0].id) || null);
   const vidAt = (i) => (typeof i === 'number' && videoSlots[i]) ? videoSlots[i].id
-    : (vid || (videos[0] && videos[0].id) || null);
+    : (currentId || (videos[0] && videos[0].id) || null);
   const base = { date, title, ownTeam, opponent };
-  const gid = 'sh' + shareHash([(playlistId ? 'pl:' + playlistId : (vid || '')), date || '', title || '', ownTeam || '', opponent || ''].join('|'));
+  const gid = 'sh' + shareHash([(playlistId ? 'pl:' + playlistId : (currentId || '')), date || '', title || '', ownTeam || '', opponent || ''].join('|'));
   const events = (p.e || []).map((e, i) => ({
     id: 'se' + shareHash(gid + '|' + i + '|' + e.join('|')),
-    seq: i + 1, q: e[1] || 1, remain: e[6] || 0, vsec: e[0],
-    team: e[5] ? 'opp' : 'own', no: e[3], type: SHARE_TYPES[e[2]] || 'shot2',
+    seq: i + 1, q: e[1] || 1, remain: e[6] || 0, vsec: e[0] != null ? e[0] : null,
+    team: e[5] ? 'opp' : 'own', no: e[3] != null ? e[3] : null, type: SHARE_TYPES[e[2]] || 'shot2',
     made: !!e[4], dir: e[7] || null, vid: vidAt(e[8])
   }));
-  const comments = (p.c || []).map((c, i) => {
+  const rawComments = p.c || [];
+  // v3は投稿時刻を運ばないので、並び順を保ったまま共有時刻の近くに合成する
+  const tsBase = (p.u || Math.floor(Date.now() / 1000)) * 1000;
+  const comments = rawComments.map((c, i) => {
     const target = ['scene', 'event', 'player', 'game'][c[0]] || 'game';
     return {
       id: 'sc' + shareHash(gid + '|' + i + '|' + c.join('|')),
       parentId: null, // 下で付け替える
       author: (p.a || [])[c[2]] || 'コーチ',
       text: c[3] || '', stamp: SHARE_STAMPS[c[4]] || null,
-      ts: (c[6] || 0) * 1000 || Date.now(),
+      ts: slim ? tsBase - (rawComments.length - i) * 1000 : ((c[6] || 0) * 1000 || Date.now()),
       target,
       eventId: target === 'event' && events[c[1]] ? events[c[1]].id : null,
       no: target === 'player' ? c[1] : null,
-      vsec: target === 'scene' ? c[1] : null, vid: vidAt(c[7]),
-      _parentIdx: c[5]
+      vsec: target === 'scene' ? c[1] : null, vid: vidAt(slim ? c[6] : c[7]),
+      _parentIdx: c[5] != null ? c[5] : -1
     };
   });
   for (const c of comments) {
@@ -1336,9 +1386,9 @@ function payloadToGame(p) {
     id: gid, venue: venue || '', qLen: 6, roster: [], events, comments,
     video: {
       url: playlistId ? 'https://www.youtube.com/playlist?list=' + playlistId
-        : (vid ? 'https://www.youtube.com/watch?v=' + vid : ''),
+        : (currentId ? 'https://www.youtube.com/watch?v=' + currentId : ''),
       playlistId: playlistId || null, videos,
-      currentId: currentId || vid || (videos[0] && videos[0].id) || null
+      currentId
     },
     sceneTitles: sceneTitles || {},
     clock: { q: 1, remain: 360, running: false, stamp: 0 },
@@ -1404,12 +1454,38 @@ async function buildShareUrl(g) {
   shareCache = { key, url };
   return url;
 }
-function makeQrSvg(url) {
+function makeQr(url) {
+  // 画面表示のQRは汚れ・破損がないので誤り訂正Lにして密度を下げる。
   // 入りきらない場合は例外になる（呼び出し側で案内文を出す）
-  const qr = qrcode(0, 'M');
+  const qr = qrcode(0, 'L');
   qr.addData(url, 'Byte');
   qr.make();
-  return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true, alt: '共有QRコード' });
+  // 容量に入っても細かすぎるとカメラで読めないので、密度の上限で案内に切り替える
+  if (qr.getModuleCount() > 145) throw new Error('qr too dense');
+  return qr;
+}
+function makeQrSvg(url) {
+  return makeQr(url).createSvgTag({ cellSize: 4, margin: 8, scalable: true, alt: '共有QRコード' });
+}
+/* QRをタップしたら全画面に大きく出す（読み取りやすくする）。もう一度タップで閉じる */
+function showQrFullscreen(svg) {
+  let ov = document.getElementById('qrFullscreen');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'qrFullscreen';
+    ov.className = 'qr-fullscreen hidden';
+    ov.addEventListener('click', () => ov.classList.add('hidden'));
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = svg + '<div class="qr-note">タップで閉じます</div>';
+  ov.classList.remove('hidden');
+}
+function renderShareQr(qrBox, url, noteHtml) {
+  const svg = makeQrSvg(url);
+  qrBox.innerHTML = svg + '<div class="qr-note">' + noteHtml + '（タップで大きく表示）</div>';
+  qrBox.classList.remove('hidden');
+  const svgEl = qrBox.querySelector('svg');
+  if (svgEl) svgEl.addEventListener('click', () => showQrFullscreen(svg));
 }
 async function prepareShare(g) {
   const url = await buildShareUrl(g);
@@ -1439,9 +1515,7 @@ async function showShareQr() {
   const qrBox = document.getElementById('shareQrBox');
   const note = document.getElementById('shareNote');
   try {
-    qrBox.innerHTML = makeQrSvg(url) +
-      '<div class="qr-note">カメラで読み取ると、コメント入りの試合が開きます（コメント' + g.comments.length + '件）</div>';
-    qrBox.classList.remove('hidden');
+    renderShareQr(qrBox, url, 'カメラで読み取ると、コメント入りの試合が開きます（コメント' + g.comments.length + '件）');
     note.textContent = '';
   } catch (e) {
     qrBox.classList.add('hidden');
@@ -1508,9 +1582,8 @@ async function showFilteredQr() {
   const note = document.getElementById('homeShareNote');
   const nc = games.reduce((n, g) => n + g.comments.length, 0);
   try {
-    qrBox.innerHTML = makeQrSvg(url) +
-      '<div class="qr-note">カメラで読み取ると、' + games.length + '試合（コメント' + nc + '件）が取り込まれます</div>';
-    qrBox.classList.remove('hidden'); note.textContent = '';
+    renderShareQr(qrBox, url, 'カメラで読み取ると、' + games.length + '試合（コメント' + nc + '件）が取り込まれます');
+    note.textContent = '';
   } catch (e) {
     qrBox.classList.add('hidden'); qrBox.innerHTML = '';
     note.textContent = '試合・コメントが多いため、QRコードには入りきりませんでした（' + games.length +
@@ -1526,7 +1599,7 @@ async function copyHomeShareLink() {
     ta.focus(); ta.select(); toast('リンクを選択しました。コピーしてください');
   }
 }
-window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg,
+window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg, makeQr,
   encodeMultiShareData, decodeShareGames, filteredGames };
 window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown, videoLabel, fetchVideoTitles, applyVideoTitle, playlistError: () => ytPlaylistError };
 
@@ -1873,7 +1946,7 @@ window.addEventListener('load', () => { setTimeout(checkForUpdate, 1500); });
 /* ---------- イベント配線 ---------- */
 function init() {
   renderHome();
-  setBannerVisible(true); // 起動時は試合一覧（ネイティブ側の表示と合わせる）
+  updateBannerVisibility(); // 起動時は試合一覧（ネイティブ側の表示と合わせる）
   for (const b of document.querySelectorAll('#homeTabs button')) {
     b.addEventListener('click', () => switchHomeTab(b.dataset.htab));
   }
@@ -1890,9 +1963,11 @@ function init() {
   searchInput.addEventListener('input', () => { gameSearch.query = searchInput.value; renderHome(); });
   dateFromInput.addEventListener('change', () => { gameSearch.dateFrom = dateFromInput.value; renderHome(); });
   dateToInput.addEventListener('change', () => { gameSearch.dateTo = dateToInput.value; renderHome(); });
+  wireDateText('gameDateFrom'); wireDateText('gameDateTo'); wireDateText('cfgDate');
   document.getElementById('btnSearchClear').addEventListener('click', () => {
     gameSearch.query = ''; gameSearch.dateFrom = ''; gameSearch.dateTo = '';
     searchInput.value = ''; dateFromInput.value = ''; dateToInput.value = '';
+    syncDateText('gameDateFrom'); syncDateText('gameDateTo');
     renderHome(); searchInput.focus();
   });
   document.getElementById('listLimit').addEventListener('change', (ev) => {

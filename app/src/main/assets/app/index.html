@@ -30,12 +30,12 @@
       <div class="search-date-row">
         <label class="search-field">
           <span>日付（開始）</span>
-          <input id="gameDateFrom" type="date" aria-label="開始日">
+          <input id="gameDateFromText" type="text" placeholder="yyyy/mm/dd" readonly aria-label="開始日"><input id="gameDateFrom" type="date" class="date-native" tabindex="-1" aria-hidden="true">
         </label>
         <span class="search-date-sep" aria-hidden="true">〜</span>
         <label class="search-field">
           <span>日付（終了）</span>
-          <input id="gameDateTo" type="date" aria-label="終了日">
+          <input id="gameDateToText" type="text" placeholder="yyyy/mm/dd" readonly aria-label="終了日"><input id="gameDateTo" type="date" class="date-native" tabindex="-1" aria-hidden="true">
         </label>
         <button id="btnSearchClear" class="btn-mini search-clear hidden" type="button">クリア</button>
       </div>
@@ -273,7 +273,7 @@
   <div id="tab-config" class="tabpanel hidden">
     <div class="panel">
       <h3>試合情報</h3>
-      <label class="fld">日付<input id="cfgDate" type="date"></label>
+      <label class="fld">日付<input id="cfgDateText" type="text" placeholder="yyyy/mm/dd" readonly><input id="cfgDate" type="date" class="date-native" tabindex="-1" aria-hidden="true"></label>
       <label class="fld">大会名・試合名<input id="cfgTitle" type="text" placeholder="例：第○回大会 準決勝／練習試合"></label>
       <label class="fld">会場<input id="cfgVenue" type="text"></label>
       <!-- クォーターの長さは記録タブ専用なので当面非表示（データと処理は残してある） -->
