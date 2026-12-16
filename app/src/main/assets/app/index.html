@@ -257,6 +257,15 @@
       </div>
       <p class="note">単体の動画でも、プレイリストでも大丈夫です。動画は「限定公開」がおすすめです（非公開だと他の人は見られません）。</p>
     </div>
+    <div class="panel" id="ytCommentPanel">
+      <h3>YouTubeのコメントを取り込む</h3>
+      <p class="note">YouTubeで時刻付きコメントをコピーして、ここへ貼り付けてください。本文中の時刻（例：1:23、01:23:45）を見つけて、その場面のコメントとして取り込みます。時刻のない文と、既にあるコメントは取り込みません。</p>
+      <textarea id="ytCommentPaste" rows="5" placeholder="例：@coach&#10;1:23 ここはヘルプの位置を確認しよう&#10;01:02:03 次も同じタイミングで狙おう"></textarea>
+      <div class="row-btns">
+        <button id="btnYtCommentPreview" class="btn-sub flex1">取り込む内容を確認する</button>
+      </div>
+      <div id="ytCommentPreview" class="yt-comment-preview hidden"></div>
+    </div>
     </div>
     <div class="vside">
     <div class="panel" id="scenePanel">
