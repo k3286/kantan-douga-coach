@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '48.0';
-const APP_VERSION_CODE = 48;
+const APP_VERSION = '49.0';
+const APP_VERSION_CODE = 49;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */

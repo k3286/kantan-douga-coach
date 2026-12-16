@@ -13,14 +13,14 @@ body[data-theme="stripe"] { --accent: #23255f; --accent2: #3a3d85; --accent-tint
 body[data-theme="dot"] { --accent: #c2185b; --accent2: #e91e63; --accent-tint: #fce4ec; --accent-ring: rgba(194,24,91,.30); --accent-alpha: rgba(194,24,91,.78); }
 body[data-theme="argyle"] { --accent: #7b2230; --accent2: #9c3547; --accent-tint: #f7e8ea; --accent-ring: rgba(123,34,48,.30); --accent-alpha: rgba(123,34,48,.78); }
 body[data-theme="chevron"] { --accent: #00796b; --accent2: #009688; --accent-tint: #e0f2f1; --accent-ring: rgba(0,121,107,.30); --accent-alpha: rgba(0,121,107,.78); }
-body[data-theme="asanoha"] .appbar { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2256%22 height=%2296%22 viewBox=%220 0 56 96%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Cpath d=%22M28 0 L56 32 L28 64 L0 32 Z%22/%3E%3Cpath d=%22M28 0 L28 64 M0 32 L56 32 M28 32 L56 0 M28 32 L0 0 M28 32 L56 64 M28 32 L0 64%22/%3E%3Cpath d=%22M28 64 L56 96 M28 64 L0 96 M28 64 L28 96%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 56px 96px; }
-body[data-theme="ichimatsu"] .appbar { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2236%22 height=%2236%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%220.16%22%3E%3Crect width=%2218%22 height=%2218%22/%3E%3Crect x=%2218%22 y=%2218%22 width=%2218%22 height=%2218%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 36px 36px; }
-body[data-theme="shippou"] .appbar { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Ccircle cx=%220%22 cy=%220%22 r=%2222%22/%3E%3Ccircle cx=%2244%22 cy=%220%22 r=%2222%22/%3E%3Ccircle cx=%220%22 cy=%2244%22 r=%2222%22/%3E%3Ccircle cx=%2244%22 cy=%2244%22 r=%2222%22/%3E%3Ccircle cx=%2222%22 cy=%2222%22 r=%2222%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 44px 44px; }
-body[data-theme="kikkou"] .appbar { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2256%22 height=%22100%22 viewBox=%220 0 56 100%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Cpath d=%22M28 66 L0 50 L0 16 L28 0 L56 16 L56 50 L28 66 L28 100%22/%3E%3Cpath d=%22M28 0 L28 34 M56 16 L28 34 L0 16 M0 50 L28 34 L56 50%22/%3E%3Cpath d=%22M0 84 L28 100 L56 84 M0 50 L0 84 M56 50 L56 84%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 56px 100px; }
-body[data-theme="stripe"] .appbar { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.16) 0 7px, transparent 7px 22px); }
-body[data-theme="dot"] .appbar { background-image: radial-gradient(rgba(255,255,255,0.38) 2.4px, transparent 3px); background-size: 24px 24px; }
-body[data-theme="argyle"] .appbar { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2252%22 height=%2252%22%3E%3Cg%3E%3Cpath d=%22M26 2 L50 26 L26 50 L2 26 Z%22 fill=%22%23ffffff%22 fill-opacity=%220.13%22/%3E%3Cpath d=%22M0 0 L52 52 M52 0 L0 52%22 stroke=%22%23ffffff%22 stroke-opacity=%220.28%22 stroke-width=%221.6%22 stroke-dasharray=%225 4%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 52px 52px; }
-body[data-theme="chevron"] .appbar { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2228%22 height=%2214%22%3E%3Cpath d=%22M0 14 L14 2 L28 14%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.32%22 stroke-width=%223%22/%3E%3C/svg%3E"); background-size: 28px 14px; }
+body[data-theme="asanoha"] .appbar, body[data-theme="asanoha"] .game-head { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2256%22 height=%2296%22 viewBox=%220 0 56 96%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Cpath d=%22M28 0 L56 32 L28 64 L0 32 Z%22/%3E%3Cpath d=%22M28 0 L28 64 M0 32 L56 32 M28 32 L56 0 M28 32 L0 0 M28 32 L56 64 M28 32 L0 64%22/%3E%3Cpath d=%22M28 64 L56 96 M28 64 L0 96 M28 64 L28 96%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 56px 96px; }
+body[data-theme="ichimatsu"] .appbar, body[data-theme="ichimatsu"] .game-head { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2236%22 height=%2236%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%220.16%22%3E%3Crect width=%2218%22 height=%2218%22/%3E%3Crect x=%2218%22 y=%2218%22 width=%2218%22 height=%2218%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 36px 36px; }
+body[data-theme="shippou"] .appbar, body[data-theme="shippou"] .game-head { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Ccircle cx=%220%22 cy=%220%22 r=%2222%22/%3E%3Ccircle cx=%2244%22 cy=%220%22 r=%2222%22/%3E%3Ccircle cx=%220%22 cy=%2244%22 r=%2222%22/%3E%3Ccircle cx=%2244%22 cy=%2244%22 r=%2222%22/%3E%3Ccircle cx=%2222%22 cy=%2222%22 r=%2222%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 44px 44px; }
+body[data-theme="kikkou"] .appbar, body[data-theme="kikkou"] .game-head { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2256%22 height=%22100%22 viewBox=%220 0 56 100%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Cpath d=%22M28 66 L0 50 L0 16 L28 0 L56 16 L56 50 L28 66 L28 100%22/%3E%3Cpath d=%22M28 0 L28 34 M56 16 L28 34 L0 16 M0 50 L28 34 L56 50%22/%3E%3Cpath d=%22M0 84 L28 100 L56 84 M0 50 L0 84 M56 50 L56 84%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 56px 100px; }
+body[data-theme="stripe"] .appbar, body[data-theme="stripe"] .game-head { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.16) 0 7px, transparent 7px 22px); }
+body[data-theme="dot"] .appbar, body[data-theme="dot"] .game-head { background-image: radial-gradient(rgba(255,255,255,0.38) 2.4px, transparent 3px); background-size: 24px 24px; }
+body[data-theme="argyle"] .appbar, body[data-theme="argyle"] .game-head { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2252%22 height=%2252%22%3E%3Cg%3E%3Cpath d=%22M26 2 L50 26 L26 50 L2 26 Z%22 fill=%22%23ffffff%22 fill-opacity=%220.13%22/%3E%3Cpath d=%22M0 0 L52 52 M52 0 L0 52%22 stroke=%22%23ffffff%22 stroke-opacity=%220.28%22 stroke-width=%221.6%22 stroke-dasharray=%225 4%22/%3E%3C/g%3E%3C/svg%3E"); background-size: 52px 52px; }
+body[data-theme="chevron"] .appbar, body[data-theme="chevron"] .game-head { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2228%22 height=%2214%22%3E%3Cpath d=%22M0 14 L14 2 L28 14%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.32%22 stroke-width=%223%22/%3E%3C/svg%3E"); background-size: 28px 14px; }
 .theme-swatches { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .theme-swatch { border:2px solid #b0bec5; border-radius:8px; padding:10px 6px; font-size:13px; min-width:76px; cursor:pointer; }
 .theme-swatch.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-ring); font-weight:bold; }
@@ -309,15 +309,18 @@ button.info-link { cursor:pointer; font-family:inherit; }
   /* 上部の帯は「一覧＋試合名」とタブを1行にまとめ、映像をその分上まで広げる。
      帯の高さは --head-h に集約し、映像・コメントポップの上端は
      すべてこの下から始める（ポップがタブ帯に被さって上端が切れるのを防ぐ） */
-  body { --head-h:30px; }
+  body { --head-h:40px; }
   body.kb-short { --head-h:0px; }
-  .game-head { display:flex; align-items:stretch; height:var(--head-h); position:sticky; top:0; z-index:60; background:#fff; }
-  #view-game .game-head .appbar { flex:0 1 auto; min-width:0; padding:2px 8px; }
-  #view-game .game-head .appbar .ttl { font-size:13px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* 帯全体をテーマ色（柄付き）で一体化する。左に「一覧＋試合名」、
+     右にタブを置き、下線はタブの幅ちょうどに収める */
+  .game-head { display:flex; align-items:stretch; height:var(--head-h); position:sticky; top:0; z-index:60; background-color:var(--accent); color:#fff; }
+  #view-game .game-head .appbar { flex:1 1 auto; min-width:0; padding:0 10px; background:transparent; }
+  #view-game .game-head .appbar .ttl { font-size:14px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .game-head .appbar .sub { display:none; }
-  .game-head .btn-back { padding:2px 9px; font-size:11px; }
-  .game-head .tabs { flex:1 1 0; min-width:0; position:static; }
-  #view-game .game-head .tabs button { padding:2px 0; font-size:13px; }
+  .game-head .btn-back { padding:4px 11px; font-size:12px; }
+  .game-head .tabs { flex:0 0 min(46vw, 440px); min-width:0; position:static; background:transparent; border-bottom:none; }
+  #view-game .game-head .tabs button { padding:0; font-size:14px; color:rgba(255,255,255,.72); border-bottom:3px solid transparent; }
+  #view-game .game-head .tabs button.on { color:#fff; background:rgba(255,255,255,.14); border-bottom-color:#fff; }
   .appbar, #view-game .appbar { padding:1px 10px; }
   .appbar .ttl, #view-game .appbar .ttl { font-size:13px; line-height:1.2; }
   .appbar .sub { display:none; }
@@ -328,18 +331,31 @@ button.info-link { cursor:pointer; font-family:inherit; }
   .panel h3 { margin-bottom:5px; }
   #tab-video .vgrid { display:block; }
   #tab-video .vmain, #tab-video .vside { display:block; min-width:0; }
-  #tab-video .vplayer { position:relative; box-shadow:none; padding:0; background:#000; }
+  /* 映像ステージは帯の下から画面下端までちょうど埋める。
+     下のセクション（プレイリスト等）はスクロールで出す前提にし、
+     初期表示で見出しだけ中途半端に覗かないようにする */
+  #tab-video { padding-bottom:0; }
+  #tab-video .vplayer {
+    position:relative; box-shadow:none; padding:0; background:#000;
+    height:calc(100vh - var(--head-h));
+    height:calc(100dvh - var(--head-h));
+  }
   /* 映像は両幅いっぱい＋帯の下の高さいっぱい。16:9より横長な画面では
      上下が少し切れる代わりに、左右の黒帯なしで画面を埋める */
-  #tab-video .player-wrap { margin:0; width:100%; }
-  #tab-video .player-wrap .pframe {
-    padding-top:0;
-    height:min(56.25vw, calc(var(--vvh, 100vh) - var(--head-h)));
-  }
+  #tab-video .player-wrap { margin:0; width:100%; height:100%; }
+  #tab-video .player-wrap .pframe { padding-top:0; height:100%; }
   #tab-video .player-wrap iframe {
     inset:auto; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:max(100%, calc((var(--vvh, 100vh) - var(--head-h)) * 1.7778));
+    width:max(100%, calc((100vh - var(--head-h)) * 1.7778));
+    width:max(100%, calc((100dvh - var(--head-h)) * 1.7778));
     height:auto; aspect-ratio:16/9;
+  }
+  /* 16:9より縦に余る画面（タブレット等）は映像を16:9のまま出し、
+     下のセクションはそのまま続けて見せる（無理に切り取らない） */
+  @media (max-aspect-ratio:16/9) {
+    #tab-video .vplayer { height:auto; }
+    #tab-video .player-wrap { height:auto; }
+    #tab-video .player-wrap .pframe { height:56.25vw; }
   }
   /* シークバーは映像の下端に半透明で重ねる（映像の大きさを削らない） */
   #tab-video .seekbar {
