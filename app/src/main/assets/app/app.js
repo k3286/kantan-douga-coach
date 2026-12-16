@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '50.0';
-const APP_VERSION_CODE = 50;
+const APP_VERSION = '49.0';
+const APP_VERSION_CODE = 49;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -959,7 +959,6 @@ function renderVideo() {
   document.getElementById('shareQrBox').classList.add('hidden');
   document.getElementById('shareQrBox').innerHTML = '';
   document.getElementById('shareNote').textContent = '';
-  clearYtCommentPreview();
   setupPlayer(g);
   renderVideoList(g);
   renderMoments(g);
@@ -1255,151 +1254,6 @@ function renderRosterEdit() {
     g.roster.splice(+b.dataset.delI, 1); saveDB(); renderRosterEdit();
   });
 }
-
-/* ---------- YouTubeコメントの貼り付け取り込み ----------
-   YouTubeのコメントを自動取得する公式手段はData APIで、APIキーと
-   開発者ポリシーへの対応が必要になる。キーなしの内部エンドポイントや
-   ページ取得をアプリに組み込むと、YouTubeの規約・安定性の面で問題が
-   あるため、ここでは利用者がYouTubeでコピーしたコメント文を貼り付け、
-   本文中の時刻（1:23 / 01:23:45）だけを場面コメントへ変換する。
-   時刻のない行は取り込まず、確認画面で選んだものだけを保存する。 */
-let ytCommentPreview = null; // {gameId, vid, items:[{vsec,author,text,duplicate}]}
-function normalizeYtCommentText(text) {
-  return String(text || '')
-    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .replace(/：/g, ':')
-    .replace(/\r\n?/g, '\n');
-}
-function ytTimestampSeconds(value) {
-  const p = value.split(':').map(Number);
-  if (p.some(n => !Number.isFinite(n))) return null;
-  if (p.length === 2) return p[1] < 60 ? p[0] * 60 + p[1] : null;
-  if (p.length === 3) return p[1] < 60 && p[2] < 60 ? p[0] * 3600 + p[1] * 60 + p[2] : null;
-  return null;
-}
-function cleanYtCommentSegment(text) {
-  return String(text || '')
-    .replace(/^[\s　:：\-–—、。,.）)\]】]+/, '')
-    .replace(/[\s　]+$/, '')
-    .trim();
-}
-function isYtCommentMetaLine(line) {
-  return /^(返信|高く評価|低く評価|共有|報告|もっと見る|続きを読む|\d+\s*件の返信|\d+\s*(秒|分|時間|日|週間|か月|ヶ月|年)前|edited|編集済み)$/i.test(line.trim());
-}
-function parseYtPastedComments(text) {
-  const lines = normalizeYtCommentText(text).split('\n');
-  const items = [];
-  let author = 'YouTubeコメント';
-  let ignored = 0;
-  const stampRe = /(?:^|[\s　])((?:\d{1,2}:)?\d{1,2}:\d{2})(?=$|[\s　:：、。,.）)\]】])/g;
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) { author = 'YouTubeコメント'; continue; }
-    const authorMatch = line.match(/^(@[\w.\-]{2,60})(?:\s+.*)?$/);
-    if (authorMatch && !stampRe.test(line)) { author = authorMatch[1]; stampRe.lastIndex = 0; continue; }
-    stampRe.lastIndex = 0;
-    if (isYtCommentMetaLine(line)) continue;
-    const matches = [...line.matchAll(stampRe)]
-      .map(m => ({ value: m[1], index: m.index + m[0].indexOf(m[1]), sec: ytTimestampSeconds(m[1]) }))
-      .filter(m => m.sec != null);
-    if (!matches.length) {
-      // 時刻だけの行の次の行は本文として足す。それ以外の時刻なし文は数えて除く。
-      if (items.length && items[items.length - 1]._open && !items[items.length - 1].text) {
-        items[items.length - 1].text = cleanYtCommentSegment(items[items.length - 1].text + ' ' + line);
-      } else ignored++;
-      continue;
-    }
-    matches.forEach((m, i) => {
-      const end = i + 1 < matches.length ? matches[i + 1].index : line.length;
-      const segment = cleanYtCommentSegment(line.slice(m.index + m.value.length, end));
-      items.push({ vsec: m.sec, author, text: segment, _open: i === matches.length - 1 });
-    });
-  }
-  for (const item of items) {
-    if (!item.text) item.text = 'YouTubeの時刻付きコメント';
-    delete item._open;
-  }
-  return { items, ignored };
-}
-function ytCommentSig(vid, c) {
-  return [vid || '', Math.round(Number(c.vsec) || 0), String(c.author || '').trim(),
-    String(c.text || '').replace(/\s+/g, ' ').trim()].join('|');
-}
-function markYtCommentDuplicates(g, vid, items) {
-  const seen = new Set(g.comments
-    .filter(c => c.target === 'scene' && commentVid(g, c) === vid)
-    .map(c => ytCommentSig(vid, c)));
-  return items.map(item => {
-    const sig = ytCommentSig(vid, item);
-    const duplicate = seen.has(sig);
-    if (!duplicate) seen.add(sig);
-    return { ...item, duplicate };
-  });
-}
-function clearYtCommentPreview() {
-  ytCommentPreview = null;
-  const box = document.getElementById('ytCommentPreview');
-  if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
-}
-function previewYtComments() {
-  const g = game(); if (!g) return;
-  const vid = currentVideoId(g);
-  if (!vid) { toast('先にYouTubeのURLを保存してください'); return; }
-  const parsed = parseYtPastedComments(document.getElementById('ytCommentPaste').value);
-  const items = markYtCommentDuplicates(g, vid, parsed.items);
-  ytCommentPreview = { gameId: g.id, vid, items, ignored: parsed.ignored };
-  const box = document.getElementById('ytCommentPreview');
-  const fresh = items.filter(x => !x.duplicate).length;
-  const dup = items.length - fresh;
-  box.innerHTML =
-    '<p class="yt-import-summary">時刻付きコメント ' + items.length + '件（新規 ' + fresh + '件' +
-    (dup ? '・重複 ' + dup + '件' : '') + '）' +
-    (parsed.ignored ? '<br>時刻のない文 ' + parsed.ignored + '件は取り込みません。' : '') + '</p>' +
-    (items.length ? '<div class="yt-import-list">' + items.map((item, i) =>
-      '<label class="yt-import-row' + (item.duplicate ? ' duplicate' : '') + '">' +
-      '<input type="checkbox" data-yt-import="' + i + '"' + (item.duplicate ? ' disabled' : ' checked') + '>' +
-      '<span class="yt-import-time">' + fmtVideo(item.vsec) + '</span>' +
-      '<span class="yt-import-body"><b>' + esc(item.author) + '</b>' +
-      (item.duplicate ? '<em>既にあります</em>' : '') +
-      '<span>' + esc(item.text) + '</span></span></label>').join('') + '</div>' +
-      '<div class="row-btns"><button id="btnYtCommentImport" class="btn-main flex1"' + (fresh ? '' : ' disabled') + '>選んだコメントを取り込む</button>' +
-      '<button id="btnYtCommentCancel" class="btn-sub flex1">やめる</button></div>'
-      : '<p class="note">時刻（例：1:23）が入ったコメントが見つかりませんでした。</p>');
-  box.classList.remove('hidden');
-  const importBtn = document.getElementById('btnYtCommentImport');
-  if (importBtn) importBtn.addEventListener('click', importYtComments);
-  const cancelBtn = document.getElementById('btnYtCommentCancel');
-  if (cancelBtn) cancelBtn.addEventListener('click', clearYtCommentPreview);
-  box.scrollIntoView({ block: 'nearest' });
-}
-function importYtComments() {
-  const g = game();
-  if (!g || !ytCommentPreview || ytCommentPreview.gameId !== g.id ||
-      ytCommentPreview.vid !== currentVideoId(g)) {
-    toast('動画が変わったため、もう一度確認してください');
-    clearYtCommentPreview();
-    return;
-  }
-  const selected = [...document.querySelectorAll('[data-yt-import]:checked')]
-    .map(el => ytCommentPreview.items[Number(el.dataset.ytImport)])
-    .filter(item => item && !item.duplicate);
-  if (!selected.length) { toast('取り込むコメントを選んでください'); return; }
-  const now = Date.now();
-  selected.forEach((item, i) => {
-    g.comments.push({
-      id: uid(), parentId: null, author: item.author, text: item.text, stamp: null,
-      ts: now + i, target: 'scene', eventId: null, no: null,
-      vsec: item.vsec, vid: ytCommentPreview.vid, source: 'youtube-paste'
-    });
-  });
-  touchGame(g);
-  document.getElementById('ytCommentPaste').value = '';
-  clearYtCommentPreview();
-  renderMoments(g);
-  renderSeekBar();
-  toast(selected.length + '件のコメントを取り込みました');
-}
-window.__ytComments = { parseYtPastedComments, markYtCommentDuplicates, ytTimestampSeconds };
 
 /* ---------- コメントの共有（リンク・QRコード） ----------
    試合データ（動画ID・場面タイトル・コメント）を小さく整えて圧縮し、
@@ -1903,7 +1757,6 @@ function pickImportFile() {
   document.getElementById('filePicker').click();
 }
 
-
 /* ---------- テーマカラー（設定タブで選択） ----------
    スコアシートアプリと同じ8柄。テーマは CSS 変数（--accent など）で
    切り替え、body の data-theme 属性が入口で、柄は上のバー（.appbar）の
@@ -2271,7 +2124,6 @@ function init() {
   document.getElementById('btnShareLink').addEventListener('click', shareLink);
   document.getElementById('btnShareQr').addEventListener('click', showShareQr);
   document.getElementById('btnShareCopy').addEventListener('click', copyShareLink);
-  document.getElementById('btnYtCommentPreview').addEventListener('click', previewYtComments);
 
   /* 選手ページ */
   document.getElementById('btnBackGame').addEventListener('click', () => { showView('view-game'); switchTab('stats'); });

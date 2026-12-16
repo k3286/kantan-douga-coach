@@ -191,8 +191,8 @@ button.info-link { cursor:pointer; font-family:inherit; }
   .vgrid { display:grid; grid-template-columns:1.1fr .9fr; gap:0 14px; }
   .vmain { display:block; min-width:0; }
   .vside { display:block; min-width:0; }
-  /* 固定するのは映像だけ。左列全体を固定すると、取り込み欄など
-     下の欄が右列の共有ボタンへ重なって押せなくなる */
+  /* 固定するのは映像だけ。左列全体を固定すると、下の欄が
+     右列の共有ボタンへ重なって押せなくなる */
   .vplayer { position:sticky; top:8px; z-index:40; box-shadow:none; }
 }
 /* 横向き専用ボタン（一覧ポップ・その閉じる）は縦向きでは出さない */
@@ -440,15 +440,3 @@ button.info-link { cursor:pointer; font-family:inherit; }
   body.kb-short .ithread-panel.pop .btn-send { padding:8px 14px; }
 }
 
-/* YouTubeコメント貼り付け取り込み */
-#ytCommentPaste { width:100%; box-sizing:border-box; font-size:15px; line-height:1.55; padding:10px 11px; border:1.5px solid #cfccc2; border-radius:10px; background:#fff; color:#26273a; resize:vertical; }
-.yt-comment-preview { margin-top:10px; }
-.yt-import-summary { font-size:13px; font-weight:700; line-height:1.55; color:#3c3d4a; margin:0 0 8px; }
-.yt-import-list { display:flex; flex-direction:column; gap:7px; max-height:360px; overflow-y:auto; margin-bottom:10px; }
-.yt-import-row { display:flex; align-items:flex-start; gap:8px; padding:9px 10px; background:#fff; border:1.5px solid #e0ddd3; border-radius:10px; cursor:pointer; }
-.yt-import-row input { width:20px; height:20px; flex:none; margin-top:1px; }
-.yt-import-row.duplicate { opacity:.58; cursor:default; }
-.yt-import-time { flex:none; min-width:48px; font-weight:800; color:var(--accent); }
-.yt-import-body { min-width:0; display:flex; flex-direction:column; gap:2px; font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
-.yt-import-body em { color:#8a887e; font-size:12px; font-style:normal; font-weight:700; }
-#btnYtCommentImport:disabled { opacity:.45; }
