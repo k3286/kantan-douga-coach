@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '49.0';
-const APP_VERSION_CODE = 49;
+const APP_VERSION = '50.0';
+const APP_VERSION_CODE = 50;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -1113,7 +1113,8 @@ function renderInlineThread() {
     '<div class="bubble"><div class="who">' + esc(c.author || 'コーチ') + '<span>' + new Date(c.ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</span></div>' +
     (c.text ? '<div class="txt">' + esc(c.text) + '</div>' : '') +
     (c.stamp ? '<span class="stampchip ' + c.stamp + '">' + stampLabel(c.stamp) + '</span>' : '') +
-    '<br><button class="rpl" data-reply="' + c.id + '">返信する</button></div></div>';
+    '<br><button class="rpl" data-reply="' + c.id + '">返信する</button>' +
+    '<button class="rpl del" data-del-comment="' + c.id + '">削除</button></div></div>';
   const html = [];
   for (const c of tops) {
     html.push(msgHtml(c, false));
@@ -1157,6 +1158,7 @@ function renderInlineThread() {
     note.querySelector('.icancel').addEventListener('click', () => { inlReplyTo = null; note.innerHTML = ''; });
     panel.querySelector('.itext').focus({ preventScroll: true });
   });
+  for (const b of panel.querySelectorAll('[data-del-comment]')) b.addEventListener('click', () => deleteInlineComment(g, all, b));
   for (const b of panel.querySelectorAll('.stamp')) b.addEventListener('click', () => {
     inlStamp = inlStamp === b.dataset.stamp ? null : b.dataset.stamp;
     for (const x of panel.querySelectorAll('.stamp')) x.classList.toggle('sel', x.dataset.stamp === inlStamp);
@@ -1201,6 +1203,39 @@ window.onVoiceError = function (code) {
   else if (code === -2) toast('この端末では音声認識が使えません');
   else toast('聞き取れませんでした。もう一度お試しください');
 };
+/* コメントの投稿・削除のあと、画面全体は描き直さず、変わった件数の表示だけをその場で直す */
+function refreshAfterCommentChange(g) {
+  renderInlineThread();
+  if (inlineCtx.kind === 'scene') {
+    rerenderListPreservingPanel(document.getElementById('momentList'), () => renderMoments(g));
+  }
+  if (inlineCtx.kind === 'event') {
+    refreshEvButtons(g, inlineCtx.eventId);
+    refreshMomentButton(g, 'e' + inlineCtx.eventId);
+  }
+  renderSeekBar();
+}
+let deletingComment = false;
+function deleteInlineComment(g, all, btn) {
+  if (deletingComment) return;
+  const target = all.find(c => c.id === btn.dataset.delComment);
+  if (!target) return;
+  const replies = target.parentId ? [] : all.filter(c => c.parentId === target.id);
+  const msg = replies.length
+    ? 'このコメントを削除しますか？\n返信' + replies.length + '件も一緒に削除されます。'
+    : 'このコメントを削除しますか？';
+  if (!confirm(msg)) return;
+  deletingComment = true;
+  btn.disabled = true;
+  btn.textContent = '⏳ 処理中…';
+  const removeIds = new Set([target.id, ...replies.map(r => r.id)]);
+  g.comments = g.comments.filter(c => !removeIds.has(c.id));
+  if (inlReplyTo && removeIds.has(inlReplyTo)) inlReplyTo = null;
+  touchGame(g);
+  deletingComment = false;
+  refreshAfterCommentChange(g);
+  toast('コメントを削除しました');
+}
 function postInlineComment() {
   const panel = inlinePanel; if (!panel || !inlineCtx) return;
   const g = DB.games.find(x => x.id === inlineCtx.gameId); if (!g) return;
@@ -1217,16 +1252,7 @@ function postInlineComment() {
   touchGame(g);
   inlStamp = null; inlReplyTo = null;
   // 横向きポップは投稿後も開いたまま（×で閉じると映像いっぱいに戻る）
-  renderInlineThread();
-  /* 画面全体は描き直さず、変わった件数の表示だけをその場で直す */
-  if (inlineCtx.kind === 'scene') {
-    rerenderListPreservingPanel(document.getElementById('momentList'), () => renderMoments(g));
-  }
-  if (inlineCtx.kind === 'event') {
-    refreshEvButtons(g, inlineCtx.eventId);
-    refreshMomentButton(g, 'e' + inlineCtx.eventId);
-  }
-  renderSeekBar();
+  refreshAfterCommentChange(g);
   toast('投稿しました');
 }
 

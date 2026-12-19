@@ -248,7 +248,9 @@ button.info-link { cursor:pointer; font-family:inherit; }
 .msg .stampchip { display:inline-block; font-size:11px; font-weight:800; border-radius:999px; padding:2px 8px; margin-top:5px; background:#fdf1e3; color:#b05e00; }
 .msg .stampchip.important { background:#e7f0fa; color:#1f5fa8; }
 .msg .stampchip.fix { background:#e8f4ec; color:#2e7d4f; }
-.msg .rpl { background:none; border:none; color:#1f5fa8; font-size:12px; font-weight:800; margin-top:5px; padding:0; }
+.msg .rpl { background:none; border:none; color:#1f5fa8; font-size:13px; font-weight:800; margin-top:2px; padding:6px 10px 6px 0; min-height:32px; }
+.msg .rpl.del { color:#c0392b; }
+.msg .rpl:disabled { color:#a09d92; }
 .thread-input { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1.5px solid #ddd9cf; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); z-index:10; }
 /* コメントは画面遷移せず、タップした行のすぐ下で開く */
 .ithread-panel { background:#fff; border:1.5px solid #e7e2d6; border-radius:12px; padding:6px 8px; margin:6px 0; }
