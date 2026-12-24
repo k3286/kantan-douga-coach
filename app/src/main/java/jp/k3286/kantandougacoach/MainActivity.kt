@@ -29,7 +29,11 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import android.graphics.Color
+import android.os.Build
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
@@ -46,11 +50,11 @@ import org.json.JSONObject
  * assets/app/ 以下の HTML/CSS/JS で実装し、WebView ではできないことだけを
  * ブリッジで Android 側へ委ねます：ファイル保存（SaveBridge）、
  * ファイル読み込み（BackupBridge）、共有（ShareBridge）、
- * 画面のスリープ防止（ScreenBridge）、外部リンク（LinkBridge）、
+ * 画面のスリープ防止と横向き全画面（ScreenBridge）、外部リンク（LinkBridge）、
  * コメントの音声入力（VoiceBridge）、背景写真の選択（BgBridge）、
  * 更新のお知らせから Play を開く処理（UpdateBridge）、
- * 試合一覧の下のバナー広告の表示切り替え（AdBridge）。
- * 広告は Google AdMob のバナーを試合一覧画面の下部にだけ出し、
+ * バナー広告の表示切り替え（AdBridge）。
+ * 広告は Google AdMob のバナーを試合一覧画面と試合情報画面の下部にだけ出し、
  * 動画・コメント画面では隠します（表示可否は JS 側が通知）。
  * データは WebView の localStorage に自動保存されます。
  */
@@ -160,7 +164,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 試合一覧の下に出す AdMob バナーを用意する。
+     * 画面下部に出す AdMob バナーを用意する。
      * デバッグビルドでは Google 公式のテスト広告ユニットを使い、
      * 自分の広告を誤って押す／無効なトラフィックになるのを防ぐ。
      * リリースビルドでは本番の広告ユニットを使う。
@@ -294,7 +298,7 @@ class MainActivity : Activity() {
     /**
      * JavaScript 側の window.AndroidAd.setBannerVisible(true/false) から呼ばれ、
      * バナー広告枠の表示・非表示を切り替えるブリッジ。
-     * 試合一覧（ホームの試合タブ）のときだけ true が来る。
+     * 試合一覧（ホームの試合タブ）と試合情報タブのときだけ true が来る。
      */
     class AdBridge(private val context: Context) {
         @JavascriptInterface
@@ -459,6 +463,33 @@ class MainActivity : Activity() {
      * Activity の FLAG_KEEP_SCREEN_ON を切り替える（記録中のスリープ防止）。
      */
     class ScreenBridge(private val context: Context) {
+        /**
+         * 横向き動画タブの全画面表示。ステータスバーとナビゲーションバーを
+         * 隠して映像を画面の端まで広げる（白い枠を残さない）。
+         * 端からのスワイプで一時的に表示できる通常の挙動にする。
+         * 縦向き・他タブへ戻ったらバーを表示し直す。
+         */
+        @JavascriptInterface
+        fun setImmersive(on: Boolean) {
+            val activity = context as? Activity ?: return
+            activity.runOnUiThread {
+                val window = activity.window
+                // バーが一瞬見える場面でも白くならないよう黒にする
+                window.statusBarColor = Color.BLACK
+                window.navigationBarColor = Color.BLACK
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    window.attributes.layoutInDisplayCutoutMode =
+                        if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (on) controller.hide(WindowInsetsCompat.Type.systemBars())
+                else controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+
         @JavascriptInterface
         fun setKeepScreenOn(on: Boolean) {
             val activity = context as? Activity ?: return

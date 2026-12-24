@@ -7,6 +7,11 @@
     <!-- コメントの音声入力のために使います -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- タッチ操作前提のため、タッチなしPC等を配信対象から外します（2026-12-25決定） -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="true" />
+
     <!-- 試合一覧の下のバナー広告（Google AdMob）のために使います -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
 

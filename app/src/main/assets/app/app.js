@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '51.0';
-const APP_VERSION_CODE = 51;
+const APP_VERSION = '52.0';
+const APP_VERSION_CODE = 52;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -220,6 +220,18 @@ function updateBannerVisibility() {
     try { window.AndroidAd.setBannerVisible(visible); } catch (e) { /* 広告の失敗で本体を止めない */ }
   }
 }
+/* 横向き動画タブではステータスバー・ナビゲーションバーを隠し、
+   映像を画面の端まで広げる（白い枠を残さない）。縦向き・他タブでは戻す。
+   resize のたびに呼ばれても、状態が変わったときだけネイティブへ通知する。 */
+let immersiveOn = null;
+function updateImmersive() {
+  const on = curView === 'view-game' && curTab === 'video' && isLandscapeVideo();
+  if (on === immersiveOn) return;
+  immersiveOn = on;
+  if (window.AndroidScreen && window.AndroidScreen.setImmersive) {
+    try { window.AndroidScreen.setImmersive(on); } catch (e) { /* 失敗しても本体は止めない */ }
+  }
+}
 function showView(id) {
   curView = id;
   closeInlineThread();
@@ -228,6 +240,7 @@ function showView(id) {
   }
   window.scrollTo(0, 0);
   updateBannerVisibility();
+  updateImmersive();
   const g = game();
   if (window.AndroidScreen) {
     window.AndroidScreen.setKeepScreenOn(id === 'view-game' && curTab === 'record' && g && !g.finished);
@@ -242,6 +255,7 @@ function switchTab(tab) {
   // 横向き動画タブでは映像を画面いっぱいにし、上部の帯は映像に重ねる（CSS側）
   document.body.classList.toggle('tab-video', tab === 'video');
   updateBannerVisibility();
+  updateImmersive();
   if (tab !== 'video') setListPop(false);
   for (const b of document.querySelectorAll('#gameTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const t of ['record', 'stats', 'video', 'config']) {
@@ -1107,6 +1121,7 @@ if (window.visualViewport) {
 }
 window.addEventListener('resize', () => {
   syncVisibleHeight();
+  updateImmersive();
   /* 回転したら、ポップ表示を向きに合わせる（同じ状態なら触らない＝入力中のフォーカスを守る） */
   if (!isLandscapeVideo()) setListPop(false);
   if (!inlinePanel || !inlinePanel.isConnected || !inlineAnchorKey) return;
