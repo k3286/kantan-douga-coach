@@ -339,10 +339,15 @@ button.info-link { cursor:pointer; font-family:inherit; }
      下のセクション（プレイリスト等）はスクロールで出す前提にし、
      初期表示で見出しだけ中途半端に覗かないようにする */
   #tab-video { padding-bottom:0; }
+  /* 動画タブでは上部の帯を映像の上に重ね、映像を画面全体に合わせる */
+  body.tab-video .game-head {
+    position:fixed; top:0; left:0; right:0; z-index:60;
+    background:linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0));
+  }
   #tab-video .vplayer {
     position:relative; top:auto; box-shadow:none; padding:0; background:#000;
-    height:calc(100vh - var(--head-h));
-    height:calc(100dvh - var(--head-h));
+    height:100vh;
+    height:100dvh;
   }
   /* 映像は両幅いっぱい＋帯の下の高さいっぱい。16:9より横長な画面では
      上下が少し切れる代わりに、左右の黒帯なしで画面を埋める */
@@ -350,16 +355,19 @@ button.info-link { cursor:pointer; font-family:inherit; }
   #tab-video .player-wrap .pframe { padding-top:0; height:100%; }
   #tab-video .player-wrap iframe {
     inset:auto; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:max(100%, calc((100vh - var(--head-h)) * 1.7778));
-    width:max(100%, calc((100dvh - var(--head-h)) * 1.7778));
+    width:max(100%, calc(100vh * 1.7778));
+    width:max(100%, calc(100dvh * 1.7778));
     height:auto; aspect-ratio:16/9;
   }
   /* 16:9より縦に余る画面（タブレット等）は映像を16:9のまま出し、
      下のセクションはそのまま続けて見せる（無理に切り取らない） */
   @media (max-aspect-ratio:16/9) {
-    #tab-video .vplayer { height:auto; }
-    #tab-video .player-wrap { height:auto; }
-    #tab-video .player-wrap .pframe { height:56.25vw; }
+    /* 16:9より縦に余る画面もステージは画面全体にし、映像は横幅いっぱい・
+       上下中央（余白は黒帯として最小限、アスペクト比は保つ） */
+    #tab-video .vplayer { height:100vh; height:100dvh; }
+    #tab-video .player-wrap { height:100%; }
+    #tab-video .player-wrap .pframe { height:100%; }
+    #tab-video .player-wrap iframe { width:100%; }
   }
   /* シークバーは映像の下端に半透明で重ねる（映像の大きさを削らない） */
   #tab-video .seekbar {
@@ -393,8 +401,8 @@ button.info-link { cursor:pointer; font-family:inherit; }
   #tab-video .btn-send, #tab-video .btn-mic { flex:none; }
   /* コメント一覧ポップ：右側に重ねて出し、閉じると映像いっぱいに戻る */
   body.list-pop #tab-video .vside {
-    position:fixed; top:var(--head-h); right:0; z-index:65;
-    width:min(50vw, 560px); height:calc(var(--vvh, 100vh) - var(--head-h));
+    position:fixed; top:0; right:0; z-index:65;
+    width:min(50vw, 560px); height:var(--vvh, 100vh);
     overflow-y:auto; background:#f7f5f0;
     border-left:2px solid var(--accent2); border-radius:14px 0 0 14px;
     box-shadow:-8px 0 24px rgba(20,30,60,.35);
@@ -410,8 +418,8 @@ button.info-link { cursor:pointer; font-family:inherit; }
      高さは見えている範囲（--vvh）に合わせ、入力欄は下端に残る */
   @keyframes popIn { from { transform:translateX(28px); opacity:.4; } to { transform:none; opacity:1; } }
   .ithread-panel.pop {
-    position:fixed; top:var(--head-h); right:0; z-index:70;
-    width:min(50vw, 560px); height:calc(var(--vvh, 100vh) - var(--head-h)); max-height:calc(var(--vvh, 100vh) - var(--head-h));
+    position:fixed; top:0; right:0; z-index:70;
+    width:min(50vw, 560px); height:var(--vvh, 100vh); max-height:var(--vvh, 100vh);
     margin:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
     display:flex; flex-direction:column;
     background:#fff; border:none; border-left:2px solid var(--accent2);

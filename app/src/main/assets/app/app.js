@@ -5,8 +5,8 @@
    共有はサーバーを使わず、試合データを圧縮してURL（とQRコード）に入れる方式。 */
 
 const LS_KEY = 'basketball-stats';
-const APP_VERSION = '50.0';
-const APP_VERSION_CODE = 50;
+const APP_VERSION = '51.0';
+const APP_VERSION_CODE = 51;
 /* 試合の保管・表示上限（スコアシートアプリの200件保管にそろえる）。
    一覧は既定で直近20件だけ出し、設定で変えられる。検索中は
    上限を超えた古い試合も含め、合う試合をすべて出す。 */
@@ -71,8 +71,10 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 function game() { return DB.games.find(g => g.id === curGameId) || null; }
 /* 一覧の並び（新しい順）。日付が同じなら作成が新しいものを先に */
 function sortedGames() {
-  return [...DB.games].sort((a, b) => (String(b.date || '') + String(b.createdAt || ''))
-    .localeCompare(String(a.date || '') + String(a.createdAt || '')));
+  return DB.games
+    .map(g => [String(g.date || '') + String(g.createdAt || ''), g])
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(x => x[1]);
 }
 function listLimit() {
   const v = DB.settings ? Number(DB.settings.listLimit) : NaN;
@@ -95,7 +97,8 @@ function ensureRoomForGames(count) {
   DB.games = DB.games.filter(g => !ids.has(g.id));
   return true;
 }
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC_MAP[c]); }
 function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.remove('hidden');
@@ -188,14 +191,18 @@ function clockRemain(g) {
   if (!c.running) return c.remain;
   return Math.max(0, c.remain - (Date.now() - c.stamp) / 1000);
 }
+let sbClockEl = null, sbClockText = '';
 setInterval(() => {
+  if (document.hidden || curTab !== 'record') return;
   const g = game(); if (!g) return;
-  if (curTab === 'record' && !document.getElementById('view-game').classList.contains('hidden')) {
-    document.getElementById('sbClock').textContent = fmtClock(clockRemain(g));
-    if (g.clock.running && clockRemain(g) <= 0) {
-      g.clock.running = false; g.clock.remain = 0; saveDB(); renderRecord();
-      toast('クォーター終了の時間です');
-    }
+  if (!sbClockEl) sbClockEl = document.getElementById('sbClock');
+  if (!sbClockEl || sbClockEl.offsetParent === null) return;
+  const remain = clockRemain(g);
+  const text = fmtClock(remain);
+  if (text !== sbClockText) { sbClockText = text; sbClockEl.textContent = text; }
+  if (g.clock.running && remain <= 0) {
+    g.clock.running = false; g.clock.remain = 0; saveDB(); renderRecord();
+    toast('クォーター終了の時間です');
   }
 }, 250);
 
@@ -232,6 +239,8 @@ function openGame(id) {
 }
 function switchTab(tab) {
   curTab = tab;
+  // 横向き動画タブでは映像を画面いっぱいにし、上部の帯は映像に重ねる（CSS側）
+  document.body.classList.toggle('tab-video', tab === 'video');
   updateBannerVisibility();
   if (tab !== 'video') setListPop(false);
   for (const b of document.querySelectorAll('#gameTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
@@ -266,12 +275,22 @@ const gameSearch = { query: '', dateFrom: '', dateTo: '' };
 function searchActive() {
   return !!(gameSearch.query.trim() || gameSearch.dateFrom || gameSearch.dateTo);
 }
+/* 検索文字列は試合ごとに覚えておく（キーワード入力のたびに全コメントを
+   つなぎ直さない）。試合が変われば updatedAt や件数が変わるので作り直す。 */
+const searchTextCache = new Map();
 function gameSearchText(g) {
+  const key = (g.updatedAt || '') + '|' + g.comments.length + '|' +
+    ((g.video && g.video.videos) || []).map(v => v.title || '').join('|');
+  const hit = searchTextCache.get(g.id);
+  if (hit && hit.key === key) return hit.text;
   const parts = [g.title || '', g.ownTeam || '', g.opponent || '', g.venue || '',
     ...Object.values(g.sceneTitles || {}),
     ...((g.video && g.video.videos) || []).map(v => v.title || ''),
     ...g.comments.map(c => (c.author || '') + ' ' + (c.text || '') + ' ' + stampLabel(c.stamp))];
-  return parts.join(' ').toLowerCase();
+  const text = parts.join(' ').toLowerCase();
+  if (searchTextCache.size > 400) searchTextCache.clear();
+  searchTextCache.set(g.id, { key, text });
+  return text;
 }
 function filterGames(games, cond) {
   const c = typeof cond === 'string' ? { query: cond } : (cond || {});
@@ -327,7 +346,7 @@ function renderHome() {
     const own = teamScore(g, 'own'), opp = teamScore(g, 'opp');
     const scoreTxt = g.events.length ? own + ' - ' + opp : '';
     const nc = g.comments.length;
-    const latest = g.comments.length ? [...g.comments].sort((a, b) => b.ts - a.ts)[0] : null;
+    let latest = null; for (const c of g.comments) if (!latest || c.ts > latest.ts) latest = c;
     const latestTxt = latest ? (latest.text || stampLabel(latest.stamp)) : '';
     return '<button class="game-card" data-open="' + g.id + '">' +
       '<div class="gt">' + esc(gameHeadLabel(g)) +
@@ -433,8 +452,8 @@ function addEvent(partial) {
 }
 
 /* ---------- スタッツ画面 ---------- */
-function statCardHtml(g, p) {
-  const st = playerStats(g, p.no);
+function statCardHtml(g, p, st) {
+  st = st || playerStats(g, p.no);
   return '<div class="pcard" data-player="' + esc(p.no) + '">' +
     '<div class="head"><div class="no">' + esc(p.no) + '番 <small>' + esc(p.name || '') + '</small></div>' +
     '<div class="pts">得点 <b>' + st.pts + '</b></div></div>' +
@@ -449,14 +468,15 @@ function statCardHtml(g, p) {
 function renderStats() {
   const g = game(); if (!g) return;
   let reb = 0, tp = 0, pf = 0;
-  for (const p of g.roster) { const st = playerStats(g, p.no); reb += st.reb; tp += st.m3; pf += st.pf; }
+  const stats = g.roster.map(p => playerStats(g, p.no));
+  for (const st of stats) { reb += st.reb; tp += st.m3; pf += st.pf; }
   document.getElementById('teamTotals').innerHTML =
     '<div class="tt"><div class="k">チーム得点</div><div class="v">' + teamScore(g, 'own') + '</div></div>' +
     '<div class="tt"><div class="k">3ポイント</div><div class="v">' + tp + '本</div></div>' +
     '<div class="tt"><div class="k">リバウンド</div><div class="v">' + reb + '</div></div>' +
     '<div class="tt"><div class="k">ファウル</div><div class="v">' + pf + '</div></div>';
   const wrap = document.getElementById('playerStats');
-  wrap.innerHTML = g.roster.length ? g.roster.map(p => statCardHtml(g, p)).join('') : '<div class="empty">名簿が未登録です。</div>';
+  wrap.innerHTML = g.roster.length ? g.roster.map((p, i) => statCardHtml(g, p, stats[i])).join('') : '<div class="empty">名簿が未登録です。</div>';
   /* 選手ページ（view-player）への導線は当面外してある。openPlayer / renderPlayer は
      復活できるよう残してあるが、ここからは呼ばない。 */
 }
@@ -518,9 +538,18 @@ function renderPlayer() {
    落ちてコメントの対応が1個ずれる不具合になる。v32で修正） */
 const YT_VIDEO_ID_RE = /^[\w-]{6,}$/;
 function isYtVideoId(id) { return YT_VIDEO_ID_RE.test(id || ''); }
+const ytUrlCache = new Map();
 function parseYtUrl(url) {
+  if (!url) return { videoId: null, playlistId: null };
+  const hit = ytUrlCache.get(url);
+  if (hit) return hit;
+  const out = parseYtUrlUncached(url);
+  if (ytUrlCache.size > 200) ytUrlCache.clear();
+  ytUrlCache.set(url, out);
+  return out;
+}
+function parseYtUrlUncached(url) {
   const out = { videoId: null, playlistId: null };
-  if (!url) return out;
   const str = String(url).trim();
   let u = null;
   try { u = new URL(str); } catch (e) {
@@ -557,7 +586,7 @@ function normalizeVideo(g) {
   if (!Array.isArray(g.video.videos)) g.video.videos = [];
   // 既存のオブジェクトは作り直さない。作り直すと、非同期でタイトルを
   // 取得中の処理が古いオブジェクトへ書いてしまい、タイトルが残らない
-  g.video.videos = g.video.videos.filter(v => v && isYtVideoId(v.id));
+  if (!g.video.videos.every(v => v && isYtVideoId(v.id))) g.video.videos = g.video.videos.filter(v => v && isYtVideoId(v.id));
   for (const v of g.video.videos) if (typeof v.title !== 'string') v.title = v.title || '';
   if (!g.video.currentId) g.video.currentId = parsed.videoId || (g.video.videos[0] && g.video.videos[0].id) || null;
   return g.video;
@@ -767,11 +796,13 @@ function seekDotsFor(g, vid) {
     const rank = s => { const i = SEEK_STAMP_ORDER.indexOf(s); return i < 0 ? 99 : i; };
     if (rank(stamp) < rank(cur.stamp)) cur.stamp = stamp;
   };
+  const evById = new Map(g.events.map(e => [e.id, e]));
+  const fallbackVid = commentVid(g, {});
   for (const c of g.comments) {
     if (c.target === 'scene' && commentVid(g, c) === vid) add(c.vsec, c.stamp);
     else if (c.target === 'event') {
-      const e = g.events.find(x => x.id === c.eventId);
-      if (e && e.vsec != null && (e.vid || commentVid(g, {})) === vid) add(e.vsec, c.stamp);
+      const e = evById.get(c.eventId);
+      if (e && e.vsec != null && (e.vid || fallbackVid) === vid) add(e.vsec, c.stamp);
     }
   }
   return [...bySec.values()].sort((a, b) => a.vsec - b.vsec);
@@ -794,15 +825,25 @@ function renderSeekBar() {
   track.setAttribute('aria-valuemax', String(Math.round(ytDuration)));
   updateSeekBar();
 }
+let seekEls = null, seekCurText = '';
 function updateSeekBar() {
-  const bar = document.getElementById('seekBar');
+  if (!seekEls) {
+    seekEls = { bar: document.getElementById('seekBar'), fill: document.getElementById('seekFill'),
+      thumb: document.getElementById('seekThumb'), cur: document.getElementById('seekCur'),
+      track: document.getElementById('seekTrack') };
+  }
+  const bar = seekEls.bar;
   if (!bar || bar.classList.contains('hidden') || !ytDuration) return;
   const sec = ytTime == null ? 0 : ytTime;
   const pct = seekRatio(sec, ytDuration) * 100;
-  document.getElementById('seekFill').style.width = pct + '%';
-  document.getElementById('seekThumb').style.left = pct + '%';
-  document.getElementById('seekCur').textContent = fmtVideo(sec);
-  document.getElementById('seekTrack').setAttribute('aria-valuenow', String(Math.round(sec)));
+  seekEls.fill.style.width = pct + '%';
+  seekEls.thumb.style.left = pct + '%';
+  const text = fmtVideo(sec);
+  if (text !== seekCurText) {
+    seekCurText = text;
+    seekEls.cur.textContent = text;
+    seekEls.track.setAttribute('aria-valuenow', String(Math.round(sec)));
+  }
 }
 let seekDrag = null; // ドラッグ中のプレビュー位置（秒）
 function wireSeekBar() {
@@ -890,7 +931,18 @@ function openExternal(url) {
 function momentKey(m) { return m.eventId ? 'e' + m.eventId : (m.key || ('s' + m.sceneVsec)); }
 function buildMoments(g) {
   const moments = [];
-  for (const e of g.events) if (e.vsec != null) moments.push({ vsec: e.vsec, vid: e.vid || commentVid(g, {}), label: qLabel(e.q) + ' ' + evLabel(e, g), eventId: e.id, cc: evCommentCount(g, e.id) });
+  const fallbackVid = commentVid(g, {});
+  const playlist = isPlaylist(g);
+  // 件数は先に1回だけ数える（記録・場面ごとに全コメントを走査しない）
+  const evCc = new Map(), sceneCc = new Map();
+  for (const c of g.comments) {
+    if (c.target === 'event') evCc.set(c.eventId, (evCc.get(c.eventId) || 0) + 1);
+    else if (c.target === 'scene') {
+      const k = sceneKey(commentVid(g, c), c.vsec);
+      sceneCc.set(k, (sceneCc.get(k) || 0) + 1);
+    }
+  }
+  for (const e of g.events) if (e.vsec != null) moments.push({ vsec: e.vsec, vid: e.vid || fallbackVid, label: qLabel(e.q) + ' ' + evLabel(e, g), eventId: e.id, cc: evCc.get(e.id) || 0 });
   const seen = new Set();
   const tops = g.comments.filter(c => c.target === 'scene' && !c.parentId).sort((a, b) => a.ts - b.ts);
   for (const c of tops) {
@@ -900,13 +952,14 @@ function buildMoments(g) {
     seen.add(key);
     moments.push({
       vsec: c.vsec, sceneVsec: c.vsec, vid,
-      key: isPlaylist(g) ? 's' + (vid || '') + '@' + c.vsec : 's' + c.vsec,
+      key: playlist ? 's' + (vid || '') + '@' + c.vsec : 's' + c.vsec,
       title: sceneTitle(g, c.vsec, vid),
       preview: c.text || stampLabel(c.stamp) || '',
-      cc: commentsFor(g, x => x.target === 'scene' && x.vsec === c.vsec && commentVid(g, x) === vid).length
+      cc: sceneCc.get(key) || 0
     });
   }
-  moments.sort((a, b) => (videoIndex(g, a.vid) - videoIndex(g, b.vid)) || (a.vsec - b.vsec));
+  const vIdx = new Map(videoList(g).map((v, i) => [v.id, i]));
+  moments.sort((a, b) => ((vIdx.get(a.vid) ?? -1) - (vIdx.get(b.vid) ?? -1)) || (a.vsec - b.vsec));
   return moments;
 }
 function renderMoments(g) {
@@ -1480,6 +1533,21 @@ async function buildShareUrl(g) {
   shareCache = { key, url };
   return url;
 }
+/* QRライブラリ（qr.js、約57KB）は起動時に読まず、QRを表示するときだけ読む */
+let qrLoadPromise = null;
+function loadQr() {
+  if (typeof qrcode !== 'undefined') return Promise.resolve();
+  if (!qrLoadPromise) {
+    qrLoadPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'qr.js';
+      sc.onload = () => resolve();
+      sc.onerror = () => { qrLoadPromise = null; reject(new Error('qr load failed')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return qrLoadPromise;
+}
 function makeQr(url) {
   // 画面表示のQRは汚れ・破損がないので誤り訂正Lにして密度を下げる。
   // 入りきらない場合は例外になる（呼び出し側で案内文を出す）
@@ -1538,6 +1606,7 @@ async function showShareQr() {
   const g = game(); if (!g) return;
   if (!g.comments.length) { toast('先にコメントを付けてください'); return; }
   const url = await prepareShare(g);
+  try { await loadQr(); } catch (e) { toast('QRコードを表示できませんでした'); return; }
   const qrBox = document.getElementById('shareQrBox');
   const note = document.getElementById('shareNote');
   try {
@@ -1551,17 +1620,19 @@ async function showShareQr() {
     toast('QRコードには入りきりませんでした');
   }
 }
-async function copyShareLink() {
-  const g = game(); if (!g) return;
-  const url = await prepareShare(g);
-  const ta = document.getElementById('shareUrl');
+async function copyLinkText(url, inputId) {
   try {
     await navigator.clipboard.writeText(url);
     toast('リンクをコピーしました');
   } catch (e) {
+    const ta = document.getElementById(inputId);
     ta.focus(); ta.select();
     toast('リンクを選択しました。コピーしてください');
   }
+}
+async function copyShareLink() {
+  const g = game(); if (!g) return;
+  copyLinkText(await prepareShare(g), 'shareUrl');
 }
 /* 共有リンクからアプリが開かれたときに呼ばれる（MainActivity / share.html 経由）。
    同じ動画の試合が既にあれば、importData がその試合へマージし、
@@ -1604,6 +1675,7 @@ async function shareFilteredLink() {
 }
 async function showFilteredQr() {
   const { games, url } = await prepareHomeShare();
+  try { await loadQr(); } catch (e) { toast('QRコードを表示できませんでした'); return; }
   const qrBox = document.getElementById('homeShareQrBox');
   const note = document.getElementById('homeShareNote');
   const nc = games.reduce((n, g) => n + g.comments.length, 0);
@@ -1619,14 +1691,10 @@ async function showFilteredQr() {
 }
 async function copyHomeShareLink() {
   const { url } = await prepareHomeShare();
-  try { await navigator.clipboard.writeText(url); toast('リンクをコピーしました'); }
-  catch (e) {
-    const ta = document.getElementById('homeShareUrl');
-    ta.focus(); ta.select(); toast('リンクを選択しました。コピーしてください');
-  }
+  copyLinkText(url, 'homeShareUrl');
 }
 window.__share = { buildSharePayload, payloadToGame, encodeShareData, decodeShareData, buildShareUrl, makeQrSvg, makeQr,
-  encodeMultiShareData, decodeShareGames, filteredGames };
+  encodeMultiShareData, decodeShareGames, filteredGames, loadQr };
 window.__video = { parseYtUrl, ytId, ytPlaylistId, videoList, currentVideoId, isPlaylist, onPlaylistKnown, videoLabel, fetchVideoTitles, applyVideoTitle, playlistError: () => ytPlaylistError };
 
 /* ---------- 書き出し・取り込み ----------
