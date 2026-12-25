@@ -93,6 +93,7 @@ button.info-link { cursor:pointer; font-family:inherit; }
 
 /* tabs */
 .game-head { display:contents; } /* 縦向きは従来どおり（タブのstickyを保つ）。横向きだけ1行にまとめる */
+.land-hint { display:none; }
 .tabs { display:flex; background:#fff; border-bottom:1.5px solid #e0ddd3; position:sticky; top:0; z-index:5; }
 .tabs button { flex:1; background:none; border:none; padding:12px 0; font-size:15px; font-weight:700; color:#8a887e; border-bottom:3px solid transparent; }
 .tabs button.on { color:var(--accent); border-bottom-color:var(--accent2); }
@@ -343,6 +344,14 @@ button.info-link { cursor:pointer; font-family:inherit; }
   body.tab-video .game-head {
     position:fixed; top:0; left:0; right:0; z-index:60;
     background:linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0));
+  }
+  /* 横向きの動画表示中はタブを出さない（選ぶと崩れるため）。
+     試合情報へは縦に戻せば行けることを小さく知らせるだけにする */
+  body.tab-video .game-head .tabs { display:none; }
+  body.tab-video .land-hint {
+    display:flex; align-items:center; flex:none; margin-right:10px;
+    font-size:11px; font-weight:700; color:rgba(255,255,255,.85);
+    text-shadow:0 1px 3px rgba(0,0,0,.6); white-space:nowrap;
   }
   #tab-video .vplayer {
     position:relative; top:auto; box-shadow:none; padding:0; background:#000;
